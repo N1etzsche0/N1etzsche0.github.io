@@ -21,11 +21,11 @@
   </aside>
   <article class="about-page__content">
     <header class="about-page__header">
-      <p class="section-label">文字之外</p>
+      <p class="section-label">{{ if eq .Language.Lang "en" }}Beyond the posts{{ else }}文字之外{{ end }}</p>
       <h1>{{ .Title }}</h1>
     </header>
     <div class="article-content">{{ .Content }}</div>
-    <a class="text-link about-page__more" href="{{ "archives/" | relURL }}">看看我的记录 <span aria-hidden="true">↗</span></a>
+    <a class="text-link about-page__more" href="{{ "archives/" | relLangURL }}">{{ if eq .Language.Lang "en" }}Explore the archive{{ else }}看看我的记录{{ end }} <span aria-hidden="true">↗</span></a>
   </article>
 </div>
 {{ end }}

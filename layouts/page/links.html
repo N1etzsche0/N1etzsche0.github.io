@@ -26,14 +26,16 @@
     <div class="link-paper" data-links-grid>
       {{ range .items }}
         {{ $name := default .name .id }}
+        {{ $description := .description }}
+        {{ if eq $.Language.Lang "en" }}{{ with index hugo.Data.friend_descriptions_en $name }}{{ $description = . }}{{ end }}{{ end }}
         <div class="link-spot{{ if .offline }} is-offline{{ end }}" data-links-card data-name="{{ $name }}">
-          <a class="link-spot__name" href="{{ .url }}" target="_blank" rel="noopener" aria-label="{{ $name }}{{ with .description }} — {{ . }}{{ end }}"{{ if .offline }} title="{{ T "link-offline" }}"{{ end }}>
+          <a class="link-spot__name" href="{{ .url }}" target="_blank" rel="noopener" aria-label="{{ $name }}{{ with $description }} — {{ . }}{{ end }}"{{ if .offline }} title="{{ T "link-offline" }}"{{ end }}>
             {{ $name }}
             <svg class="link-spot__scribble" viewBox="0 0 120 12" aria-hidden="true"><path d="M4 8 Q 30 3, 60 7 T 116 6"/></svg>
           </a>
           <span class="link-spot__note">
             <span class="link-spot__note-name">{{ $name }}</span>
-            {{ with .description }}<span class="link-spot__note-desc">{{ . }}</span>{{ end }}
+            {{ with $description }}<span class="link-spot__note-desc">{{ . }}</span>{{ end }}
           </span>
         </div>
       {{ end }}

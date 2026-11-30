@@ -38,6 +38,18 @@ try {
   }));
   assert.ok(navBounds.brand <= 48 && navBounds.viewport - navBounds.right <= 48, 'Desktop navigation should sit closer to both sides.');
   assert.equal(await page.locator('.hero__title').textContent(), '疏狂');
+  assert.equal(await page.locator('.language-switch').getAttribute('href'), `${basePath}en/`);
+  const englishTab = await context.newPage();
+  await englishTab.goto(new URL('en/p/alictf-2026-writeup/', url).href, { waitUntil: 'networkidle' });
+  assert.equal(await englishTab.locator('html').getAttribute('lang'), 'en');
+  assert.equal(await englishTab.locator('.language-switch').getAttribute('href'), `${basePath}p/alictf-2026-writeup/`);
+  assert.ok((await englishTab.locator('.article-content img').first().getAttribute('src')).startsWith('https://img.shukuang.fyi/'));
+  await englishTab.click('#search-btn');
+  await englishTab.fill('#search-input', 'Fileury');
+  const englishHit = englishTab.locator('.search-hit', { hasText: 'ALICTF 2026' }).first();
+  await englishHit.waitFor({ timeout: 20_000 });
+  assert.ok((await englishHit.getAttribute('href')).includes(`${basePath}en/p/alictf-2026-writeup/`));
+  await englishTab.close();
   assert.ok(!requests.some(request => request.includes('/pagefind/')), 'Search index loaded before search was opened.');
   assert.ok(requests.every(request => new URL(request).origin === new URL(url).origin), 'Unexpected external runtime dependency.');
   const homeAvatar = await page.locator('.hero__avatar').getAttribute('src');

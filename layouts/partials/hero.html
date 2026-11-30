@@ -19,7 +19,7 @@
         {{ if .Site.Params.typewriter.enabled }}
         <span id="typewriter-text"></span><span class="hero__cursor">|</span>
         {{ else }}
-        <span>{{ index .Site.Params.typewriter.slogans 0 }}</span>
+        <span>{{ if eq .Language.Lang "en" }}Stay curious. Keep writing.{{ else }}{{ index .Site.Params.typewriter.slogans 0 }}{{ end }}</span>
         {{ end }}
       </div>
       {{ with .Site.Menus.social }}

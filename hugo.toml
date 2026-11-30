@@ -3,12 +3,61 @@ baseURL = "https://shukuang.fyi/"
 title = "疏狂"
 theme = "flavor"
 defaultContentLanguage = "zh"
+defaultContentLanguageInSubdir = false
 locale = "zh-cn"
 timeZone = "Asia/Shanghai"
 hasCJKLanguage = true
 enableRobotsTXT = true
 summaryLength = 100
 disableHugoGeneratorInject = true
+
+[languages]
+  [languages.zh]
+    label = "简体中文"
+    locale = "zh-CN"
+    weight = 1
+  [languages.en]
+    label = "English"
+    locale = "en"
+    weight = 2
+    [languages.en.params]
+      description = "Shukuang's notes on security, reading, and learning."
+      status = "Technology, reading, and things worth recording."
+    [[languages.en.menu.main]]
+      identifier = "home"
+      name = "Home"
+      url = "/"
+      weight = 10
+      [languages.en.menu.main.params]
+        icon = "home"
+    [[languages.en.menu.main]]
+      identifier = "archives"
+      name = "Archives"
+      url = "/archives/"
+      weight = 20
+      [languages.en.menu.main.params]
+        icon = "archives"
+    [[languages.en.menu.main]]
+      identifier = "tags"
+      name = "Tags"
+      url = "/tags/"
+      weight = 30
+      [languages.en.menu.main.params]
+        icon = "tag"
+    [[languages.en.menu.main]]
+      identifier = "links"
+      name = "Links"
+      url = "/links/"
+      weight = 40
+      [languages.en.menu.main.params]
+        icon = "link"
+    [[languages.en.menu.main]]
+      identifier = "about"
+      name = "About"
+      url = "/about/"
+      weight = 50
+      [languages.en.menu.main.params]
+        icon = "user"
 
 [pagination]
   pagerSize = 10

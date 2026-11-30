@@ -36,6 +36,9 @@
   </header>
   <article class="post-single">
     {{ partial "stale-notice.html" . }}
+    {{ if .Params.machineTranslated }}
+    <p class="translation-notice">This English edition was prepared with machine translation. Code samples are preserved from the original.</p>
+    {{ end }}
     {{ if $encData }}
     <div class="encrypt-container">
       <div class="encrypt-locked" data-salt="{{ $encData.salt }}" data-iv="{{ $encData.iv }}" data-ct="{{ $encData.ct }}">
