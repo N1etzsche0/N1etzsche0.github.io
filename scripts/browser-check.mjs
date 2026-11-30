@@ -50,6 +50,17 @@ try {
   await englishHit.waitFor({ timeout: 20_000 });
   assert.ok((await englishHit.getAttribute('href')).includes(`${basePath}en/p/alictf-2026-writeup/`));
   await englishTab.close();
+  const bilingualTab = await context.newPage();
+  for (const slug of ['alictf-2026-writeup', 'goad-active-directory-lab', 'qwb-2026-writeup', 'rctf-2025-writeup', 'suctf-2025-su-ad-su-pop', 'suctf-2026-su-lightnovel', 'hkcert-ctf-2025-writeup', 'xctf-final-2025-kingding-kinding-revenge']) {
+    await bilingualTab.goto(new URL(`p/${slug}/`, url).href, { waitUntil: 'domcontentloaded' });
+    assert.equal(await bilingualTab.locator('html').getAttribute('lang'), 'zh-CN');
+    await bilingualTab.locator('.language-switch').click();
+    assert.equal(new URL(bilingualTab.url()).pathname, `${basePath}en/p/${slug}/`);
+    assert.equal(await bilingualTab.locator('html').getAttribute('lang'), 'en');
+    await bilingualTab.locator('.language-switch').click();
+    assert.equal(new URL(bilingualTab.url()).pathname, `${basePath}p/${slug}/`);
+  }
+  await bilingualTab.close();
   assert.ok(!requests.some(request => request.includes('/pagefind/')), 'Search index loaded before search was opened.');
   assert.ok(requests.every(request => new URL(request).origin === new URL(url).origin), 'Unexpected external runtime dependency.');
   const homeAvatar = await page.locator('.hero__avatar').getAttribute('src');

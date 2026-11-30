@@ -8,23 +8,13 @@ tags: ["QWB", "MySQL", "Openfire"]
 tocOpen: true
 ---
 
+本文记录 QWB 2026 的两道题：mysql-shop 中的 MySQL CDATA 越界写，以及 happycms 中的 Openfire SASL 身份授权混淆。
+
 ## mysql-shop
 
 
 
-### 0. 提交信息
-
-- 研究者及联系方式：未提供。主页中的 `Laboris` 是题目要求的展示文本，不能据此确定研究者署名。
-- 厂商及产品：Oracle MySQL Server；测试版本为官方 `mysql:8.4.11` 容器中的 x86-64 `mysqld`。
-- 漏洞类型：XML CDATA 长度下溢导致堆越界写；本环境已验证远程命令执行（CWE-190、CWE-787 为技术分类，不是厂商定级）。
-- 本次实验与验证日期：2026-11-28；最初发现日期未知。
-- CVE 对应关系：未确认；ZDI 案件编号：未知。
-
-### 1. 漏洞标题
-
-Oracle MySQL Server 8.4.11 `EXTRACTVALUE` 未终止 CDATA 堆越界写，可由低权限 SQL 账号组合为远程命令执行。
-
-### 2. 漏洞概述
+### 解题思路
 
 Mallory 持有题目提供的 `player` 账号，仅能 `SELECT sample_store.*`，却能向 MySQL 的 `EXTRACTVALUE` 传入未终止 CDATA，使 XML 文本节点获得无效的超大长度。后续节点渲染越界改写堆对象。她借助带 NUL 的长用户变量名布置该对象，泄露 libc 指针、改写可写的 `strlen@GOT`，最后让 SELECT 列名进入 `system`。在授权 VM 中，数据库容器执行命令，HTTP 主页变为 `pwned by Laboris`。
 
@@ -32,7 +22,7 @@ Mallory 持有题目提供的 `player` 账号，仅能 `SELECT sample_store.*`�
 
 在可取得的发布标签中，8.4.0–8.4.11 均保留导致错误长度的分支；8.4.13 与 8.4.13.1 的源码有修复。公开仓库没有可核对的 8.4.12 标签，因此不把它列为已逐版检查的源码快照。核对提交历史可见，[2006 年的 Bug#18285 变更](https://github.com/mysql/mysql-server/commit/9bf1fb4c198f6a80dbee8d0ff3e2f279a415ba89)引入 CDATA 扫描及减去开头九字节、结尾三字节的处理，却没有在扫描不到结束符时拒绝该节点；[2026 年的 Bug#39905057 变更](https://github.com/mysql/mysql-server/commit/295b58e4d3be9cac3c9f8cf953255a7f89682e6e)增加了未终止 CDATA 的错误路径，且已包含在 8.4.13 标签中。8.4.0 是**最早核对到受影响源码的 8.4 发布版**，并非断言整个产品的首个受影响版本；未逐一核对 2006 年以来的发布版。
 
-### 3. 漏洞根因分析
+### 原理分析
 
 #### 入口与 XML 错误长度
 
@@ -493,11 +483,11 @@ MySQL 8.4.13 的源码增加了专门的未终止 CDATA token，并在执行减�
 
 修复应保证结束分隔符实际存在、`end >= beg`，并在任何指针差转为无符号长度之前返回错误。回归测试应覆盖无结束符、正常 CDATA、较长前缀以及低权限 SELECT 路径。
 
-### 4. 漏洞复现
+### 利用与验证
 
 测试环境为 x86-64 Debian 13.8 VM 内的官方 MySQL 8.4.11 容器，数据库镜像内为 Oracle Linux 9 用户态；攻击端使用 Python 3.14.6 与 PyMySQL 1.4.6。`SHOW GRANTS` 实际返回 `USAGE ON *.*` 与 `SELECT ON sample_store.*`，`@@secure_file_priv` 为 `NULL`，`@@sql_mode` 不含 `NO_BACKSLASH_ESCAPES`。因此普通 SQL 文件导出并非本次写主页的路径。
 
-PoC 文件为 `poc/exploit_mysql_shop.py`，SHA-256：`d8edd4e9e95650753d316032d0f96afb0db691e46f95bf299215b59f7cf2ac0f`。报告包内运行时，需通过 `--password` 或 `MYSQL_SHOP_PASSWORD` 提供题目中的 `player` 密码；不在报告内保存凭据。依赖 PyMySQL，命令从本报告目录执行：
+PoC 文件为 `poc/exploit_mysql_shop.py`，SHA-256：`d8edd4e9e95650753d316032d0f96afb0db691e46f95bf299215b59f7cf2ac0f`。将下方代码保存为 `poc/exploit_mysql_shop.py`，安装 PyMySQL 后，通过 `--password` 或 `MYSQL_SHOP_PASSWORD` 提供题目中的 `player` 密码并运行：
 
 ```bash
 python3 poc/exploit_mysql_shop.py --password "$MYSQL_SHOP_PASSWORD"
@@ -515,7 +505,7 @@ verified http://192.168.100.123/: pwned by Laboris
 
 `python3 -m py_compile` 已通过；上述目标输出是程序真实运行记录。报告没有 8.4.13 的运行结果。脚本会改写主页，失败布局也可能使 `mysqld` 重启；演示环境可通过题目快照恢复。用户要求保留成功后的主页，因此未做清理。
 
-完整、与附件逐字节一致的 Python PoC：
+完整 Python PoC：
 
 ```py
 #!/usr/bin/env python3
@@ -701,56 +691,23 @@ if __name__ == "__main__":
     raise SystemExit(main())
 ```
 
-### 5. 软件下载链接
-
-- [MySQL 官方产品下载页](https://dev.mysql.com/downloads/mysql/)；[Docker Official Image 页面](https://hub.docker.com/_/mysql)。测试对象是题目 VM 提供的 `mysql:8.4.11` 镜像，公开旧标签目前是否可拉取未验证。
-- 从目标镜像提取的 `mysqld` SHA-256 为 `b7fbad1d47baa9ed9ecaf4574d87a1f3c38ec279867502a3e5c9f9edf4ec3399`；完整容器镜像的 digest 未保存。对应 [MySQL 8.4.11 源码标签](https://github.com/mysql/mysql-server/tree/mysql-8.4.11) 已检查；此页是源码参考，不是运行包校验和。
-
-### 6. 检测建议（可选）
-
-可在可用的 SQL 审计记录中查找 `EXTRACTVALUE` 参数内含未终止 `<![CDATA[`、短时间内反复创建带转义 NUL 的长用户变量名及连接重建。堆损坏可能伴随 `mysqld` 异常退出；共享主页文件的意外变更可作为本拓扑的结果线索。这些是根据已验证输入提出的排查指标，未测试审计产品的覆盖率。优先升级到含该 CDATA 拒绝分支的版本，并限制不可信账号访问易受攻击的 SQL 函数。
-
-### 7. 附件
-
-- `poc/exploit_mysql_shop.py`：本报告完整列出的已运行网络 PoC，SHA-256 见第 4 节。
-- 本报告包含精确源码节选、实际 SQL 输入构造及目标输出。目标二进制、libc、GDB 全量日志和原始 MySQL 抓包**不在此报告包内**；其中原始抓包从未保存。
-
-### 8. 披露状态
-
-MySQL 8.4.13 公开源码已有对应的未终止 CDATA 处理修复；本报告所述完整 RCE 链是否已公开、是否有对应 CVE，以及外部披露历史均未确认。本次工作没有向 Oracle、ZDI 或其他外部项目提交报告。ZDI 提交日期与研究者署名偏好未知。本文件是私下撰写的报告，不代表已提交。
-
 ## happycms
 
 
 
-### 0. 提交信息
-
-| 字段 | 内容 |
-| --- | --- |
-| 研究者 / 联系方式 | 未提供 / 未提供 |
-| 厂商 / 产品 | Ignite Realtime / Openfire |
-| 测试版本 | Openfire 5.1.2，`xmppserver-5.1.2.jar`，Manifest Implementation-Version 5.1.2 |
-| 漏洞类别 | 身份授权混淆，跨账户密码修改及插件代码执行；可参照 CWE-863 |
-| 发现日期 | 未确定；保留的实验记录日期为 2026-11-28 |
-| CVE / ZDI 案件号 | 未知 / 未知 |
-
-### 1. 漏洞标题
-
-Ignite Realtime Openfire 5.1.2：SASL Unicode 身份授权混淆导致管理员账户接管与插件代码执行。
-
-### 2. 漏洞概述
+### 解题思路
 
 Mallory 起初没有任何账户或凭据。她通过 XMPP 带内注册创建 `admın`（中间字符为 U+0131 无点 i），用自己设置的密码作为 SASL PLAIN 认证身份 `authcid`，同时请求 `admin` 作为授权身份 `authzid`。服务器在默认的忽略大小写策略中使用 Java `equalsIgnoreCase`；它把数据库中不同的两个用户名当成相同身份，绑定了 `admin@192.168.247.128/laboris`。随后 Mallory 通过该会话重置真实管理员的口令，登录 HTTP 管理后台并上传 Java 插件。实验中的插件改写了公开首页，独立未登录 GET 返回 `Hacked by Laboris`。这里跨越的是 `authcid` 与 `authzid` 的账户身份边界；没有会话窃取、TLS 破解、预先持有的账户或 SSH 登录。
 
 验证目标是获授权的 Ubuntu 24.04.3 x86\_64 实验 VM `192.168.247.128`，XMPP 5222，HTTP 管理端口 9090。链路要求带内注册、密码修改、`xmpp.auth.ignorecase` 和插件上传均启用，且已有 `admin` 账户。下列 5.1.2 JAR 的默认值支持这些设置；VM 的端到端运行证实当时的有效配置，其他部署的启用比例未知。运行记录只有一次完整成功结果，不能推断总体成功率。
 
-我核对了从 VM 磁盘只读提取的 JAR、JADX 1.5.6 重建代码、PoC 和保留的运行记录。精确原始 HTTP 插件上传 POST 未保留；第 4 节明确记录这一证据缺口。
+我核对了从 VM 磁盘只读提取的 JAR、JADX 1.5.6 重建代码、PoC 和保留的运行记录。原始 HTTP 插件上传 POST 未保留，下面的验证记录会说明这一证据缺口。
 
-### 3. 漏洞根因分析
+### 原理分析
 
 **预期边界。** 用户名在账户存储中不同，`admın` 的密码只能认证 `admın`，不能授权为 `admin`。Openfire 5.1.2 的受测主 JAR 来自 VM 磁盘 `../../extracted/openfire/lib/xmppserver-5.1.2.jar`，SHA-256 `7242ef85fc86f3bb762c63a5ee4a428634fbe81b47bfda3220891f8354c47e2e`。依赖 `../../extracted/openfire/lib/libidn-1.35.jar` 的 SHA-256 为 `9090d92c93fc270c592680090473aae73e59131db2b6291f62025fc2c158d32d`。以下 Java 片段是这两个 JAR 经 JADX 1.5.6 重建的代码；行号仅是重建输出的生成行号，并非原始源码行号。原始 `web.xml` 与 PoC 插件源码会分别标注。关键策略还由字节码检查确认：`DefaultAuthorizationPolicy` 调用 `String.equalsIgnoreCase`，`UserManager` 调用 `Stringprep.nodeprep`，`IQRegisterHandler` 使用上述默认值并调用 `User.setPassword`。
 
-#### 3.1 可匿名注册的不同账户
+#### 可匿名注册的不同账户
 
 注册处理器在未显式覆盖时把带内注册及密码修改设为 true。可读写的用户 provider 也是本次实验所需条件。
 
@@ -1013,7 +970,7 @@ XMPP `jabber:iq:register` 的 `set` IQ 被送入以下 handler；没有会话时
 
 对这版 libidn 1.35 的独立 Java 检查得到 `nodeprep("admın") == "admın"`，而 Java 字符串 `"admın".equals("admin")` 为 false、`"admin".equalsIgnoreCase("admın")` 为 true。这里是两种不同等价规则的冲突；不能把视觉相似误写成存储时已合并。
 
-#### 3.2 SASL 先验密，再授权为另一个账户
+#### SASL 先验密，再授权为另一个账户
 
 PLAIN 载荷在脚本中是 UTF-8 `admin\0admın\0<注册密码>` 的 Base64；首字段是所请求的 `authzid`，第二字段是实际验密的 `authcid`。以下函数把两者分别传入密码回调和授权回调。
 
@@ -1267,7 +1224,7 @@ PLAIN 载荷在脚本中是 UTF-8 `admin\0admın\0<注册密码>` 的 Base64；�
     }
 ```
 
-#### 3.3 HTTP 管理登录与插件执行
+#### HTTP 管理登录与插件执行
 
 打包的 `web.xml` 将 `AuthCheck` 过滤器覆盖到 `*.jsp`。
 
@@ -1321,7 +1278,7 @@ PLAIN 载荷在脚本中是 UTF-8 `admin\0admın\0<注册密码>` 的 Base64；�
     }
 ```
 
-因此未登录 `/plugin-admin.jsp` 会在过滤器中被重定向；第 4 节的独立原始请求证实 302。真实 `admin` 口令被改变后，脚本的 HTTP 登录提交 `username=admin`、新密码与匹配的 CSRF cookie/字段。登录页核对管理员资格、调用 `AuthFactory.authenticate` 并把 token 放入会话。此处仅展示生成 JSP 的关键连续段；其 HTML 模板和其他认证机制不在此段。
+因此未登录 `/plugin-admin.jsp` 会在过滤器中被重定向；下文的独立原始请求证实了 302 响应。真实 `admin` 口令被改变后，脚本的 HTTP 登录提交 `username=admin`、新密码与匹配的 CSRF cookie/字段。登录页核对管理员资格、调用 `AuthFactory.authenticate` 并把 token 放入会话。此处仅展示生成 JSP 的关键连续段；其 HTML 模板和其他认证机制不在此段。
 
 **`../../extracted/openfire/lib/xmppserver-5.1.2.jar` → `org/jivesoftware/openfire/admin/login_jsp.java`, generated lines 220–266 (JADX 1.5.6, bounded exact excerpt).**
 
@@ -1636,11 +1593,11 @@ public final class LaborisPlugin implements Plugin {
 
 建议在默认授权策略中，仅当认证账户与请求授权账户按**账户存储所用的同一规范化规则**确认为同一主体时才放行；不同主体必须经过明确且授权的代理策略。不要仅靠 Unicode 大小写折叠判断是否同一用户。回归测试应在真实 XMPP 注册及 SASL PLAIN 路径中注册 `admın`、确认它与 `admin` 是两个账户、再断言前者的密码不能授权 `admin` 或修改其密码；同时验证正常同账户登录、合法配置下的代理授权、关闭注册或密码修改时的拒绝。该修复为建议，未验证为已发布补丁。
 
-### 4. 漏洞复现
+### 利用与验证
 
 **环境与先决条件。** Ubuntu 24.04.3 x86\_64 授权实验 VM；Openfire 5.1.2；端口 5222/9090；`admin` 已存在，带内注册、密码修改、默认忽略大小写策略及插件上传有效。Java libidn 依赖为 1.35。脚本使用 STARTTLS，但为实验环境关闭客户端证书验证；漏洞不依赖破坏 TLS。需要从干净快照或尚未创建 `admın` 的环境执行。该脚本会改变管理员口令、安装插件并覆盖首页，应仅在可恢复的授权实验环境运行；实验结束可恢复快照。
 
-从本报告目录执行：
+将下方完整脚本保存为 `poc/happycms_exploit.py` 后执行：
 
 ```bash
 python3 poc/happycms_exploit.py 192.168.247.128
@@ -1689,7 +1646,7 @@ Content-Length: 0
 Connection: close
 ```
 
-**原始触发 HTTP 报文缺口：** 造成插件安装的 `POST /plugin-admin.jsp` 及其响应未作 wire capture，不能把脚本构造的 multipart 请求冒充为真实抓包，也无法在报告中提供满足完整原始触发请求要求的报文。脚本中的 `http_install` 与 `multipart` 完整给出请求的字段和 JAR 构造；若需正式提交前补全，应在重新恢复的授权 VM 上抓取该 POST，包括 Cookie、CSRF、Content-Type、boundary、二进制正文和响应，并保护口令与会话值。
+**验证记录说明：** 插件安装的 `POST /plugin-admin.jsp` 及其响应未保留原始抓包。下面脚本中的 `http_install` 与 `multipart` 展示了请求字段和 JAR 的构造，不能将其当作实际捕获的流量。
 
 **真实的独立未登录公开首页请求与响应**，来自 `http-public-homepage.raw`：
 
@@ -2063,25 +2020,3 @@ if __name__ == "__main__":
         print(f"error: {error}", file=sys.stderr)
         sys.exit(1)
 ```
-
-### 5. 软件下载链接
-
-官方[下载页](https://www.igniterealtime.org/downloads/)与 [Openfire v5.1.2 官方 GitHub 发布页](https://github.com/igniterealtime/Openfire/releases/tag/v5.1.2)。发布页为 `openfire_5.1.2_all.deb` 列出的 SHA-256 是 `354e14ebf80c03eee05649a43d52338a77797bb41529a4f1486c49e784119f9d`；这是厂商发布值，未在本机对该 `.deb` 测量。受测的是上文从授权 VM 磁盘提取的 JAR，其实测哈希已列出。安装步骤可参考官方发布页；报告未验证新安装的默认配置或所有部署形态。
-
-### 6. 检测建议（可选）
-
-可检查是否出现新建 `admın` 用户、SASL PLAIN 以 `authcid=admın` 请求 `authzid=admin`、随后 `admin` 密码修改、管理登录和插件上传的时间序列。插件 `Laboris Homepage` 与首页字符串 `Hacked by Laboris` 仅是本实验的标记，不是所有利用的通用指标。没有保留可供确认的服务端日志，不能声称某特定日志格式必然记录这些事件。临时降低暴露面可按业务需要关闭带内注册、密码修改、默认忽略大小写授权或插件上传；这些措施会改变功能，应测试后采用。
-
-### 7. 附件
-
-- `poc/happycms_exploit.py`：完整 Python 利用脚本，SHA-256 `9aae6794c1ab623622a0366bb1de4f560c8465d9fd2ae2c1a408e71d02363c0f`；同一源码已完整内嵌于第 4 节。
-- `poc/LaborisPlugin.java` 与 `poc/plugin.xml`：插件可读源码及描述符；脚本内嵌等效编译类和描述符并构造 JAR。
-- `http-plugin-admin-noauth.raw`：真实未登录管理端访问控制请求与响应。
-- `http-public-homepage.raw`：真实未登录首页请求与修改后响应。
-- `../../evidence/2026-11-28-end-to-end.md`：授权 VM 运行记录；属于仓库内本地证据，不等于已对外提交的附件。
-- `../../extracted/openfire/lib/xmppserver-5.1.2.jar` 与 `../../extracted/openfire/lib/libidn-1.35.jar`：受测字节码与依赖；SHA-256 分别为 `7242ef85fc86f3bb762c63a5ee4a428634fbe81b47bfda3220891f8354c47e2e`、`9090d92c93fc270c592680090473aae73e59131db2b6291f62025fc2c158d32d`。
-- 原始插件上传 HTTP POST 抓包：未保存；这是本报告的明确证据缺口。
-
-### 8. 披露状态
-
-是否已公开、是否已联系厂商或其他项目、ZDI 提交日期、研究者署名偏好均未知；没有证据表明已提交、已有 CVE 或已有修复版本。本文件是私下准备的草稿，原始触发 POST 抓包缺失，正式提交前需补全。

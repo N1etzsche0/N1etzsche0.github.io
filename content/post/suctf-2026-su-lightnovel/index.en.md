@@ -13,9 +13,9 @@ machineTranslated: true
 
 Special thanks to @0raN9e for ghostwriting this solution.
 
-The question traffic can be obtained from [SUCTF 2026 题目附件](https://github.com/team-su/SUCTF-2026/tree/main/misc/SU_LightNovel/attachments). The following commands use the file name `suctf-ad.pcapng`; the downloaded `suctf-ad-final-fix.pcapng` can be copied or renamed to this name.
+The challenge traffic is available in [SUCTF 2026 题目附件](https://github.com/team-su/SUCTF-2026/tree/main/misc/SU_LightNovel/attachments). The following commands use the file name `suctf-ad.pcapng`; the downloaded `suctf-ad-final-fix.pcapng` can be copied or renamed to this name.
 
-This time is expected to be the last dance of domain traffic. It feels like a world away: many years later, when faced with the SUCTF question, I recall that distant night when I was helpless before the WMCTF domain traffic question.
+This may be my last dance with Active Directory traffic challenges. Writing this SUCTF challenge brought back memories of the night I struggled with a WMCTF domain traffic challenge.
 
 ![SU_LightNovel analysis screenshot 1](figure-01.jpeg)
 
@@ -119,7 +119,7 @@ BL
 </Task>
 ```
 
-get
+The result is:
 
 ```powershell
 $target_file = "C:\hint.zip"
@@ -273,7 +273,7 @@ tshark -o "ntlmssp.nt_password:taylorswift<3" -r suctf-ad.pcapng -Y "frame.numbe
 </Task>
 ```
 
-or
+Alternatively:
 
 ```bash
 tshark -o "ntlmssp.nt_password:taylorswift<3" -r suctf-ad.pcapng -Y "frame.number==759" -T fields -e dcerpc.decrypted_stub_data | tr -d '\n' | xxd -r -p | strings -el | grep -oP '(?<=<Description>).*?(?=</Description>)' > hint_zip.b64
@@ -283,7 +283,7 @@ unzip -P 'taylorswift<3' hint.zip
 
 Here, the compressed package password is obtained by guessing password reuse.
 
-given
+The extracted message says:
 
 ```text
 404 Flag Not Found, but kanno.seto is literally peak cuteness!!!!
@@ -311,7 +311,7 @@ Continue to check the traffic and locate frame 2644:
 tshark -o kerberos.decrypt:TRUE -o kerberos.file:login.keytab -r suctf-ad.pcapng -Y "frame.number==2644" -T fields -e dcerpc.decrypted_stub_data
 ```
 
-get
+The result is:
 
 ```xml
 <?xml version="1.0" encoding="UTF-16"?>
@@ -355,7 +355,7 @@ get
 </Task>
 ```
 
-Resolved to obtain
+Decoding it yields:
 
 ```powershell
 $target_path = "C:\cert.zip"
@@ -442,8 +442,8 @@ The processing sequence is:
 1. Outer Base64 decoding
 2. Get the IV from the first 16 bytes
 3. Use `PYake61OOYCKw0zg+oT/Qg==` to do AES-CBC decryption
-4. The solution is still a section of Base64
-5. Then Base64 decode to get the original zip
+4. The decrypted output is another Base64 string
+5. Decode it to recover the original ZIP archive
 
 Then continue analyzing the traffic:
 
@@ -489,7 +489,7 @@ tshark -o kerberos.decrypt:TRUE -o kerberos.file:login.keytab -r suctf-ad.pcapng
 
 The hidden payload embedded when registering a task is located in frames 881 to 2572.
 
-Frame 1025 contains ** and two ** DCE/RPC fragments. Missing one would be 4152 bytes less; at this point the Description might still look like valid Base64, but AES decryption would not succeed.
+Frame 1025 contains **two** DCE/RPC fragments. Missing one would be 4152 bytes less; at this point the Description might still look like valid Base64, but AES decryption would not succeed.
 
 ```python
 import subprocess, re
@@ -690,15 +690,15 @@ notBefore = Mar  6 11:13:52 2026 GMT
 notAfter  = Mar  6 11:13:52 2027 GMT
 ```
 
-Here comes the first very typical and easily overlooked AD CS knowledge point:
+Here is a common but easily overlooked AD CS detail:
 
-- Certificate `Subject CN` Although it is `Kanna.seto`
-- But its `SAN UPN` is `administrator@wire.com`
-- Also brought the SID URI
+- The certificate’s `Subject CN` is `Kanna.seto`
+- Its `SAN UPN` is `administrator@wire.com`
+- It also contains a SID URI
 
 So it would be mapped to `Administrator` instead of `kanna.seto`.
 
-## Analytics Manager PKINIT and U2U
+## Analyze administrator PKINIT and U2U
 
 Returning to the traffic, continue analyzing the earlier administrator PKINIT and U2U interactions.
 
@@ -764,7 +764,7 @@ obj = decode(plain, asn1Spec=EncASRepPart())[0]
 print(bytes(obj['key']['keyvalue']).hex())
 ```
 
-get
+The result is:
 
 ```text
 e7d900a23fd982ccf1f4142a360291735e4af423e0e7255a53e6102afd27f352
@@ -772,7 +772,7 @@ e7d900a23fd982ccf1f4142a360291735e4af423e0e7255a53e6102afd27f352
 
 This is exactly the same as the value recorded in `wiredc.ccache`.
 
-Therefore, the relationship between the three materials has been closed:
+These three artifacts can now be correlated:
 
 1. `administrator.pfx`
 2. `key`
@@ -943,15 +943,15 @@ QqWLN5rRRL3PaY57fcy8BCHVa/0td+R6LmenlhPZ1JHVgLeRKw9g53EJv3/fx+92i7ZQkQCciC3xGccb
 
 ## TimeRoast and the final decryption
 
-The last knowledge point is
+The final technique is TimeRoast:
 
 <https://www.thehacker.recipes/ad/movement/kerberos/timeroast>
 
 It’s also a place where things get stuck.
 
-The **Microsoft NTP extension (MS-SNTP) ** is used. The machines in the domain need to synchronize the time ** with the **Domain Controller.
+This step uses the **Microsoft NTP extension (MS-SNTP)**. Domain-joined machines synchronize their clocks with the **domain controller**.
 
-Windows adds an authentication extension to NTP. DC will use the ** machine account NT hash** to calculate the MAC.
+Windows adds an authentication extension to NTP. The domain controller uses the **machine account NT hash** to calculate the MAC.
 
 Extract TimeRoast hash from pcap
 
@@ -980,14 +980,14 @@ $sntp-ms$cb1877ec7aeeffb785f5689e483f0a3b$1c0111e900000000000a4c034c4f434ced54e8
 $sntp-ms$8e8bab42e2cac7e5ef5d252f1eb63a5b$1c0111e900000000000a4c274c4f434ced54e820c5fea811e1b8428bffbfcd0aed554c868a16e29aed554c868a176f88
 ```
 
-blast it
+Crack the hash:
 
 ```bash
 \hashcat.exe -m 31300 --username .\timeroast_hashes.txt rockyou.txt
 $sntp-ms$8e8bab42e2cac7e5ef5d252f1eb63a5b$1c0111e900000000000a4c274c4f434ced54e820c5fea811e1b8428bffbfcd0aed554c868a16e29aed554c868a176f88:*joker*123
 ```
 
-Obtained plain text
+The recovered plaintext is:
 
 ```text
 *joker*123
@@ -1007,7 +1007,7 @@ pt = unpad(AES.new(key, AES.MODE_CBC, iv).decrypt(ct), 16)
 print(pt.decode())
 ```
 
-Finally get Flag:
+Finally, recover the flag:
 
 ```text
 SUCTF{7h47_71m3_1_Cr4ck3d_3v3ry_3ncryp710n_1n_7h3_C7F_45_4_G3n1u5_H4ck3r_0nly_70_F1nd_7h3_Ul71m473_H1dd3n_Fl4g_15_7h3_P33rl355_B34u7y_K4nn0_5370!!!!}

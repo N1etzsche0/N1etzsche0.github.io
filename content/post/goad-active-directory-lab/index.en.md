@@ -14,9 +14,9 @@ This article organizes my learning records in the GOAD (Game of Active Directory
 
 > The notes record the experimental environment in 2023 and the tool version at that time. GOAD's installation method, tool parameters and system patch status may have changed; please combine the current instructions of [GOAD 官方项目](https://github.com/Orange-Cyberdefense/GOAD) when deploying. The MS14-068 section mainly records the principles and tool usage, and does not mean that it has been successfully used in this experimental environment.
 
-## 1. GOAD lab construction
+## 1. Building the GOAD lab
 
-### Success Stories
+### Successful setup
 
 It is recommended to read [GOAD 官方文档](https://github.com/Orange-Cyberdefense/GOAD) and [u21h2 的安装文章](https://qusec.cn/posts/G0AD/) first.
 
@@ -117,7 +117,7 @@ backup
 ubuntu@ctf:~$vagrant snapshot save initial-setup
 ```
 
-#### Failure experience
+#### Troubleshooting notes
 
 When running Ansible on the server using Docker as per [官方文档](https://github.com/Orange-Cyberdefense/GOAD), the installation always stops at some stage for unknown reasons.
 
@@ -130,7 +130,7 @@ I tried setting up OpenVPN on Ubuntu to access the GOAD range, but without succe
 
 If you want to deploy on Proxmox, you can refer to [GOAD 作者的文章](https://mayfly277.github.io/posts/GOAD-on-proxmox-part1-install/).
 
-### Failure case
+### Failed setup
 
 My laptop configuration
 
@@ -177,7 +177,7 @@ Multiple errors occurred when running Ansible and failed after multiple attempts
 
 Trying to rebuild using school server
 
-## 2. Construction of Kali attack machine (optional)
+## 2. Setting up a Kali attack machine (optional)
 
 ### Case
 
@@ -216,7 +216,7 @@ vagrant up
 
 You can log in through the local `3333` port, or use `vagrant ssh`.
 
-#### test
+#### Testing
 
 ```bash
 cat /etc/hosts
@@ -244,11 +244,11 @@ SMB         192.168.56.11   445    WINTERFELL       [*] Windows 10.0 Build 17763
 
 Test successful
 
-## 3. Investigation and Scanning
+## 3. Reconnaissance and scanning
 
 ### Enumerate networks
 
-#### CME Scouting
+#### CME reconnaissance
 
 Use CrackMapExec (CME) to scan the SMB service to quickly obtain the IP, name, domain name, and signature status of the Windows host in the experimental environment.
 
@@ -285,7 +285,7 @@ SMB uses IP port: 139 or 445
 
 - Port 445: Later versions of SMB (after Windows 2000) started using port 445 on top of the TCP stack, using TCP to allow SMB to work over the Internet
 
-#### Find domain controller
+#### Find domain controllers
 
 Enumerate the DC's IPs by querying dns using nslookup
 
@@ -331,7 +331,7 @@ Authoritative answers can be found from:
 meereen.essos.local internet address = 192.168.56.12
 ```
 
-#### Set up /etc/hosts and kerberos
+#### Configure /etc/hosts and Kerberos
 
 Set up the /etc/hosts file to configure DNS
 
@@ -924,7 +924,7 @@ Service detection performed. Please report any incorrect results at <https://nma
 
 ## 4. Find domain users
 
-### Anonymous enumeration DC
+### Anonymous domain controller enumeration
 
 #### CME
 
@@ -965,7 +965,7 @@ SMB         192.168.56.11   445    WINTERFELL       north.sevenkingdoms.local\sq
 
 Obtained the user information and found that the password noted by samwell.tarly is Heartsbane.
 
-Retrieve password policies before starting blasting
+Retrieve password policies before attempting password guesses
 
 ```bash
 cme smb 192.168.56.11 --pass-pol
@@ -1468,7 +1468,7 @@ NORTH\sql_svc
 
 More[RPCClient枚举示例](https://mp.weixin.qq.com/s?__biz=Mzg4MTU4NTc2Nw==&mid=2247489122&idx=3&sn=72b43e57f58067cded2e8c4f9d463363)
 
-### Dictionary enumerating valid users
+### Enumerate valid users with a wordlist
 
 Winterfell Domain Controller allows anonymous connections, that's why we can list domain users and groups
 
@@ -1647,7 +1647,7 @@ archmaester.ebrose
 archmaester.ebrose
 ```
 
-Using nmap to blast sevenkingdoms.local
+Using Nmap to enumerate users in sevenkingdoms.local
 
 ```bash
 nmap -p 88 --script=krb5-enum-users --script-args="krb5-enum-users.realm='sevenkingdoms.local',userdb=got_users.txt" 192.168.56.10
@@ -1680,7 +1680,7 @@ PORT   STATE SERVICE
 Nmap done: 1 IP address (1 host up) scanned in 0.60 seconds
 ```
 
-Use nmap to blast essos.local
+Use Nmap to enumerate users in essos.local
 
 ```bash
 nmap -p 88 --script=krb5-enum-users --script-args="krb5-enum-users.realm='essos.local',userdb=got_users.txt" 192.168.56.12 -Pn
@@ -1707,7 +1707,7 @@ PORT   STATE SERVICE
 Nmap done: 1 IP address (1 host up) scanned in 0.76 seconds
 ```
 
-Using nmap to blast north.sevenkingdoms.local
+Using Nmap to enumerate users in north.sevenkingdoms.local
 
 ```bash
  nmap -p 88 --script=krb5-enum-users --script-args="krb5-enum-users.realm='north.sevenkingdoms.local',userdb=got_users.txt" 192.168.56.11 -Pn
@@ -1774,7 +1774,7 @@ SMB         192.168.56.12   445    MEEREEN          essos.local\Guest           
 SMB         192.168.56.12   445    MEEREEN          essos.local\Administrator                  badpwdcount: 0 desc: Built-in account for administering the computer/domain
 ```
 
-### List shared Guest permissions
+### List shares accessible to Guest
 
 View guest access to smb shares
 
@@ -1815,20 +1815,20 @@ SMB         192.168.56.22   445    CASTELBLACK      IPC$            READ        
 SMB         192.168.56.22   445    CASTELBLACK      public                          Basic Read share for all domain users
 ```
 
-### Get user password
+### Obtain user passwords
 
 Know the username and get the password, two ways:
 
 - AS-REP Roast
 
-- Password sprayPassword spray
+- Password spraying
 
 #### AS-REP Roast
 
 [AS-REP Roasting](https://www.ired.team/offensive-security-experiments/active-directory-kerberos-abuse/as-rep-roasting-using-rubeus-and-hashcat)
-> AS-REP roasting is a technique that obtains the password hash of a user who has selected ** and does not require the Kerberos pre-authentication flag **
+> AS-REP roasting obtains password-derived material for users with **Kerberos pre-authentication disabled**, which can be attacked offline.
 
-> Disabling pre-authentication is a dangerous misconfiguration, an attacker can simply query the KDC to find users with pre-authentication disabled, and then request a TGT for each user. The TGT can then be dumped from memory and used offline in a brute force password cracking attack. If the password is cracked, the attacker will have the domain user's password-protected inscription.
+> Disabling pre-authentication is a dangerous misconfiguration. An attacker can identify affected accounts, request an AS-REP from the KDC, and attempt to crack the encrypted response offline to recover the user's password.
 
 Make [字典](https://github.com/N1etzsche0/GOAD/blob/main/GOAD-Part3-Find-User/workspace/north.sevenkingdoms.local-users.txt) based on previous results
 
@@ -1890,7 +1890,7 @@ Impacket v0.10.0 - Copyright 2022 SecureAuth Corporation
 
 Didn't succeed
 
-#### Password SprayPassword Spray
+#### Password spraying
 
 > Password spraying is a type of password guessing. It usually tries multiple users with a small number of candidate passwords; it cannot guarantee to avoid account lockout, and it still needs to be judged based on the password policy and the number of previous failures.
 
@@ -2164,7 +2164,7 @@ serviceclass/host:port/servicename
 >
 > Interact with the SPN service and request a Kerberos ticket (when the user's TGT is verified as valid, the TGS will send a ticket to the user, which uses the same NTLM Hash as the computer service account of the SPN associated service, such as the hash of the MSSQL account)
 >
-> Generate a Hash based on dictionary blasting and try to open the Kerberos ticket.
+> Use a password wordlist to attempt offline cracking of the Kerberos service ticket.
 >
 > If successful, the password of the MSSQL service account is obtained
 >
@@ -2226,7 +2226,7 @@ Get another user account password
 
 - north.sevenkingdoms.local\jon.snow:iknownothing
 
-### Shared enumeration
+### Share enumeration
 
 Using the previous attempt to get the account and password, there is a new shared folder that is readable (there is nothing in the range, but you may often get interesting information in a real penetration)
 
@@ -2621,7 +2621,7 @@ So add parameter --auth-method ntml
 
 - --auth-method {auto,ntlm,kerberos} Authentication method. Force the use of Kerberos or NTLM, or use automatic mode to use NTLM if Kerberos fails
 
-#### BloodHound uses
+#### Using BloodHound
 
 Show all domains and hosts
 
@@ -2783,7 +2783,7 @@ $assem = [System.Reflection.Assembly]::Load($data)
 [Sharphound.Program]::Main("-d north.sevenkingdoms.local -c all".Split())
 ```
 
-#### AutoBloody[to be added]
+#### AutoBloody [to be added]
 
 #### RustHound
 
@@ -3444,7 +3444,7 @@ You can see that the http request of the machine account ESSOS/BRAAVOS$ is forwa
 [*] fake01$ can now impersonate users on BRAAVOS$ via S4U2Proxy
 ```
 
-Next, we will carry out ** resource-based constrained delegation attack **, use getST to call S4U2Self and S4U2Proxy, and complete the attack on the server Braavos$
+Next, we carry out a **resource-based constrained delegation attack**, use getST to call S4U2Self and S4U2Proxy, and complete the attack on the server Braavos$
 
 ```bash
 impacket-getST -spn cifs/braavos.essos.local essos.local/fake01\$ -impersonate Administrator
@@ -3633,7 +3633,7 @@ Reference links:
 
 <https://www.thehacker.recipes/ad/movement/ntlm/relay>
 
-## 7. Utilize existing domain user rights
+## 7. Using existing domain user permissions
 
 ### MS14-068
 
@@ -3704,7 +3704,7 @@ Reference links:
 
 #### sAMAccountName spoofing principle analysis
 
-##### attack requirements
+##### Attack requirements
 
 Being able to edit the sAMAccountName and servicePrincipalName attributes of the machine account is the minimum requirement for the attack chain. The simplest method is for the domain user to use the MachineAccountQuota domain-level attribute to create a machine account, or the domain user you obtain has the permission to modify the machine attributes in the domain (Note: The sAMAccountName attribute is only available to the default domain administrator and the user who added the machine to the domain, and the machine account cannot be modified)
 
@@ -4050,7 +4050,7 @@ SEVENKINGDOMS$:des-cbc-md5:92d5bf79fe57158a
 
 #### A brief overview of PrintNightmare
 
-##### printer spooler
+##### Print Spooler
 
 Print Spooler is Microsoft's built-in service for managing print jobs. It is enabled by default and runs in the SYSTEM context.
 
@@ -4106,7 +4106,7 @@ Protocol: [MS-PAR]: Print System Asynchronous Remote Protocol
 Protocol: [MS-RPRN]: Print System Remote Protocol
 ```
 
-##### prepare dll
+##### Prepare the DLL
 
 - Prepare to exploit dll
 - A user will be created and added as a local administrator
@@ -4314,7 +4314,7 @@ SEVENKINGDOMS$:des-cbc-md5:fd4389cb1fae10d0
 > Domain controllers do not have built-in domains or account domains. Additionally, these systems do not use a SAM database but instead use the Microsoft Active Directory directory service to store account access information
 > See <https://docs.microsoft.com/en-us/windows/win32/secmgmt/built-in-and-account-domains>
 
-##### Attack on windows server 2019 (winterfell 192.168.56.11)
+##### Attack on Windows Server 2019 (winterfell 192.168.56.11)
 
 - Now try the same exploit on a vulnerable Windows Server 2019
 - It also works, but the user is not in the administrators group :(

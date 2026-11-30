@@ -26,7 +26,7 @@ The developer used `sandbox.so` to fix SSRF, but then introduced RCE. This fix i
 
 ![RootKB writeup screenshot 3](3.png)
 
-### exploit script
+### Exploit script
 
 ```python
 #!/usr/bin/env python3
@@ -425,7 +425,7 @@ I'm not familiar with Python sandbox bypass, but you can use Redis to trigger pi
 
 ![RootKB-- writeup screenshot 1](5.png)
 
-### exploit script
+### Exploit script
 
 ```python
 #!/usr/bin/env python3
@@ -666,7 +666,7 @@ if __name__ == "__main__":
 
 ## maybe_easy
 
-This is a classic Java deserialization question. You can review [SU18 师傅的文章](https://su18.org/post/hessian/) first.
+This is a classic Java deserialization challenge. You can review [SU18 师傅的文章](https://su18.org/post/hessian/) first.
 
 ```java
 static {
@@ -680,11 +680,11 @@ static {
 
 ### Whitelist and exploit chain analysis
 
-Observing the whitelist, we found that it is closely related to the two chains `Spring AOP` and `Spring Context & AOP`, and the final utilization direction is likely to be JNDI.
+Observing the whitelist, we found that it is closely related to the two chains `Spring AOP` and `Spring Context & AOP`, and the likely exploitation path involves JNDI.
 
 ![maybe_easy writeup screenshot 1](6.png)
 
-The `Maybe` class provided in the question implements `Comparable`, and the `compareTo` method will call the agent processor. Therefore, `TreeMap` can be selected as the entry through which `compareTo` is triggered.
+The `Maybe` class provided in the challenge implements `Comparable`, and the `compareTo` method invokes the invocation handler. Therefore, `TreeMap` can be selected as the entry through which `compareTo` is triggered.
 
 ```java
 //
@@ -746,9 +746,9 @@ Then find `TargetBeanObjectFactory`. `SimpleJndiBeanFactory` implements the `Bea
 
 ![maybe_easy writeup screenshot 11](16.png)
 
-### exploit script
+### Exploit script
 
-The PoC is as follows: Use java-chains to inject memory horses through JNDI secondary deserialization.
+The PoC is as follows: Use java-chains to inject in-memory web shells through JNDI secondary deserialization.
 
 ```java
 package org.example;
@@ -850,6 +850,6 @@ public class PoC1 {
 
 ![maybe_easy writeup screenshot 12](17.png)
 
-Thanks to the master who created the question for being merciful, I finally got it done this time. After learning Java for so long, it would be really sad if I failed again.
+Thanks to the master who created the challenge for being merciful, I finally got it done this time. After learning Java for so long, it would be really sad if I failed again.
 
 ![maybe_easy writeup screenshot 13](18.png)

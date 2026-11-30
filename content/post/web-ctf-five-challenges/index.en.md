@@ -10,7 +10,7 @@ tocOpen: true
 machineTranslated: true
 ---
 
-The HKCERT CTF 2025 online preliminary round will be held from 16:00 on December 19, 2025 to 16:00 on the 21st, Hong Kong time. This article summarizes the solution process of four questions: BabyUpload, Dam-Breach, Hessian-Labyrinth and NetWatcher.
+The HKCERT CTF 2025 online preliminary round ran from 16:00 on December 19 to 16:00 on December 21, Hong Kong time. This article covers four challenges: BabyUpload, Dam-Breach, Hessian-Labyrinth and NetWatcher.
 
 
 ## BabyUpload
@@ -19,21 +19,21 @@ Use an Apache expression to read the file by uploading `.htaccess` and get the r
 
 ### 1. Information collection and testing
 
-When I opened the question, I found a file upload page titled "P-Phobia Upload". When trying to upload `shell.php`, the file is intercepted; uploading `test.txt` or pictures can be successful and the upload path will be returned, such as `/uploads/test.txt`.
+The challenge presents a file upload page titled "P-Phobia Upload". When trying to upload `shell.php`, the file is intercepted; uploading `test.txt` or pictures can be successful and the upload path will be returned, such as `/uploads/test.txt`.
 
-It is speculated that the question has filtered the php suffix and the environment is an Apache server. Tried to upload the `.htaccess` file and found that the upload was successful.
+The application appears to filter the PHP extension and run on Apache. Uploading an `.htaccess` file succeeds.
 
 ### 2. Vulnerability analysis
 
 Now that we can upload `.htaccess`, we can control what Apache does with the files in that directory.
 There are usually several ideas:
 
-1. ** resolves the picture to PHP**: use `AddType application/x-httpd-php .jpg`. However, under the "P-Phobia" setting, the file content may also be filtered for `<?php`, or the server may have disabled the parsing of other suffixes.
-2. ** uses Apache expressions to leak files **: This is a non-RCE solution, reading the Flag directly.
+1. **Parse an image as PHP**: use `AddType application/x-httpd-php .jpg`. However, under the "P-Phobia" setting, the file content may also be filtered for `<?php`, or the server may have disabled the parsing of other suffixes.
+2. **Leak files using Apache expressions**: This is a non-RCE solution, reading the Flag directly.
 
 Apache 2.4.x version supports expression syntax (Expression Parser). We can use the `Redirect` directive to redirect the request and include the file content we want in the redirected URL.
 
-**Payload structure: **
+**Payload structure:**
 
 ```apache
 redirect permanent "/%{BASE64:%{FILE:/flag}}"
@@ -43,7 +43,7 @@ redirect permanent "/%{BASE64:%{FILE:/flag}}"
 - `%{FILE:/flag}`: Read the contents of `/flag` in the file system.
 - `%{BASE64:...}`: Base64-encode the read content to prevent newlines or special characters from damaging the HTTP Header structure.
 
-### 3. Problem solving steps
+### 3. Exploitation
 
 #### Step 1: Write a malicious .htaccess
 
@@ -55,7 +55,7 @@ redirect permanent "/%{BASE64:%{FILE:/flag}}"
 
 #### Step 2: Upload files
 
-Upload this file through the question page. It is recommended to change the Content-Type to `application/octet-stream` to prevent it from being recognized as text, but questions usually only check the suffix.
+Upload this file through the challenge page. It is recommended to change the Content-Type to `application/octet-stream` to prevent it from being recognized as text, but the challenge usually checks only the extension.
 
 #### Step 3: Trigger the vulnerability
 
@@ -63,7 +63,7 @@ After the upload is successful, access any file in the upload directory (even a 
 
 Apache will match the rules in `.htaccess`, try to read `/flag` and redirect.
 
-#### Step 4: Get Flag
+#### Step 4: Get the flag
 
 Observe the HTTP response headers (either through the browser's F12 network panel or a Python script):
 
@@ -121,7 +121,7 @@ else:
 
 ## Dam-Breach
 
-Connect to DuckDB from CloudBeaver and analyze the complete utilization process by combining extended upload and loading.
+Connect to DuckDB through CloudBeaver and exploit its extension upload and loading functionality.
 
 ### Vulnerability analysis
 
@@ -129,7 +129,7 @@ The target opens the CloudBeaver database management interface, which includes a
 
 ![Dam-Breach writeup screenshot](dam-breach-image.png)
 
-Therefore, attention is turned to DuckDB’s extended loading capabilities. There are strict restrictions on the extension installation process:
+Therefore, attention is turned to DuckDB’s extension-loading capabilities. There are strict restrictions on the extension installation process:
 
 > Extension installation is the process of downloading the extension binary and verifying its metadata. During installation, DuckDB stores the downloaded extension and some metadata in a local directory. From this directory DuckDB can then load the Extension whenever it needs to. This means that installation needs to happen only once.
 
@@ -2012,7 +2012,7 @@ public class ChallengeController {
 }
 ```
 
-The question configuration contains a huge blacklist, blocking common application chains including `bsh`, `clojure`, `org.apache.commons.beanutils`, `org.springframework.aop`, etc.
+The challenge configuration contains a huge blacklist, blocking common application chains including `bsh`, `clojure`, `org.apache.commons.beanutils`, `org.springframework.aop`, etc.
 
 ```java
 #
@@ -2153,8 +2153,8 @@ weblogic.jms.common.
 
 ### CustomProxy and dynamic proxy
 
-It is extremely difficult to bypass the blacklist directly from the front. However, with the Gadget category `CustomProxy` provided in the question and the internal mechanism of JDK, we can achieve bypass. While Hessian often has difficulty successfully deserializing standard proxy classes, the configuration here allows us to take advantage of this.
-The question provides a `CustomProxy` class, which inherits from `Proxy` and implements the `Comparable` interface. The key is that the `compareTo` method forwards the call to the internal `InvocationHandler`.
+It is extremely difficult to bypass the blacklist directly from the front. However, with the `CustomProxy` gadget provided by the challenge and the JDK internals, we can achieve bypass. While Hessian often has difficulty successfully deserializing standard proxy classes, the configuration here allows us to take advantage of this.
+The challenge provides a `CustomProxy` class, which inherits from `Proxy` and implements the `Comparable` interface. The key is that the `compareTo` method forwards the call to the internal `InvocationHandler`.
 
 ```java
 package org.example.labyrinth.model;
@@ -2285,7 +2285,7 @@ class DTraceProbe extends ProbeSkeleton {
 
 ### Use Tabby to find calling paths
 
-Using the static analysis tool **Tabby**, we limited the Source and Sink, filtered out the categories in the blacklist in the query, and dug out a feasible path.
+Using the static analysis tool **Tabby**, we limited the Source and Sink, filtered out the blacklisted classes in the query, and dug out a feasible path.
 
 ```neo4j
 
@@ -2733,7 +2733,7 @@ public abstract class ProviderSkeleton implements InvocationHandler, Provider {
 ### Execute via EL expression
 
 While we gained reflective execution capabilities, since common exploit classes like `TemplatesImpl` are on the blacklist, we needed to find alternatives. After checking, `javax.el.ELProcessor` is not in the blacklist.
-Call the JavaScript engine (Nashorn or Rhino) through EL expression, and then inject the **Godzilla (Godzilla) memory horse **.
+Call the JavaScript engine (Nashorn or Rhino) through EL expression, and then inject the **Godzilla in-memory web shell**.
 
 ```java
 package poc;
@@ -2920,7 +2920,7 @@ Read from the `jar:file:` file into application analysis, and then study the res
 
 ### Vulnerability analysis
 
-There is an arbitrary file reading vulnerability on the homepage of the website: the `file` protocol is filtered, but the `jar` protocol is not. According to the question prompt, the application is located at `/app/app.jar`.
+There is an arbitrary file reading vulnerability on the homepage of the website: the `file` protocol is filtered, but the `jar` protocol is not. According to the challenge prompt, the application is located at `/app/app.jar`.
 
 ![NetWatcher writeup screenshot](netwatcher-image.png)
 
@@ -3119,9 +3119,9 @@ There are `springboot-aop` dependencies in `pom.xml`:
         </dependency>
 ```
 
-### Construct an utilization chain
+### Construct an exploit chain
 
-Write a PoC that bypasses JDK 17 limitations and loads `TemplatesImpl` and the memory horse:
+Write a PoC that bypasses JDK 17 limitations and loads `TemplatesImpl` and the in-memory web shell:
 
 ```java
 package org.example.springbootdestest.poc;
@@ -3384,9 +3384,9 @@ public class SpringRequestMappingMemshell {
 }
 ```
 
-### Send Payload
+### Send the payload
 
-Send Payload:
+Send the payload:
 
 ```http
 POST /internal/api/v1/admin/console HTTP/1.1

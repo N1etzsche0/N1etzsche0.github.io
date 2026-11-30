@@ -8,23 +8,13 @@ tags: ["QWB", "MySQL", "Openfire"]
 tocOpen: true
 ---
 
+This writeup covers two QWB 2026 challenges: a MySQL CDATA out-of-bounds write in mysql-shop and Openfire SASL identity confusion in happycms.
+
 ## mysql-shop
 
 
 
-### 0. Submission Information
-
-- Researcher and contact: Not provided. `Laboris` is the challenge's required homepage text, not verified researcher attribution.
-- Vendor and product: Oracle MySQL Server; the tested build is the x86-64 `mysqld` in the official `mysql:8.4.11` container.
-- Class: XML CDATA length underflow leading to a heap out-of-bounds write and, in the tested deployment, remote command execution. CWE-190 and CWE-787 describe the mechanism, not a vendor severity rating.
-- Investigation and validation date: 2026-11-28; original discovery date unknown.
-- CVE mapping: Unconfirmed. ZDI case ID: Unknown.
-
-### 1. Vulnerability Title
-
-Oracle MySQL Server 8.4.11 `EXTRACTVALUE` unterminated-CDATA heap overwrite enabling command execution from a low-privilege SQL account.
-
-### 2. High-level Overview
+### Approach
 
 Mallory has only the challenge-supplied `player` account with `SELECT` on `sample_store.*`. She passes unterminated CDATA to `EXTRACTVALUE`, causing an XML text node to carry an invalid enormous length. Subsequent node rendering overwrites an adjacent heap object. A long user-variable name containing NUL positions that object; the exploit leaks a libc pointer, overwrites writable `strlen@GOT`, and passes a shell command as a SELECT column name to `system`. On the authorized VM, the database container executed the command and the HTTP homepage became `pwned by Laboris`.
 
@@ -32,7 +22,7 @@ This chain **requires an existing low-privilege `player` credential**. It does n
 
 Available 8.4.0–8.4.11 release tags retain the invalid-length branch; inspected 8.4.13 and 8.4.13.1 source tags contain the fix. No public 8.4.12 tag was available to inspect, so it is not represented as an individually verified snapshot. The history shows that the [2006 Bug#18285 change](https://github.com/mysql/mysql-server/commit/9bf1fb4c198f6a80dbee8d0ff3e2f279a415ba89) introduced CDATA scanning and subtraction of the nine-byte opening and three-byte closing markers without rejecting a missing terminator; the [2026 Bug#39905057 change](https://github.com/mysql/mysql-server/commit/295b58e4d3be9cac3c9f8cf953255a7f89682e6e) added an unterminated-CDATA error path and is included in the 8.4.13 tag. 8.4.0 is the **earliest affected 8.4 release source inspected**, not a claim about the first affected MySQL release overall; intervening historical releases since 2006 were not individually inspected.
 
-### 3. Root Cause Analysis
+### Root cause
 
 #### Entry point and invalid XML length
 
@@ -493,11 +483,11 @@ The MySQL 8.4.13 source adds a separate unterminated-CDATA token and returns an 
 
 A fix should require a real closing delimiter, ensure `end >= beg`, and return an error before converting any pointer difference to an unsigned length. Regression coverage should include missing and present terminators, long prefixes, and the low-privilege SELECT path.
 
-### 4. Proof-of-Concept (PoC)
+### Exploitation and verification
 
 The test environment was the official MySQL 8.4.11 container with Oracle Linux 9 userland inside an x86-64 Debian 13.8 VM; the attacker client used Python 3.14.6 and PyMySQL 1.4.6. Actual `SHOW GRANTS` output gave `USAGE ON *.*` and `SELECT ON sample_store.*`; `@@secure_file_priv` was `NULL`, and `@@sql_mode` did not contain `NO_BACKSLASH_ESCAPES`. Ordinary SQL file export was therefore not the homepage-write route.
 
-The PoC file is `poc/exploit_mysql_shop.py`, SHA-256 `d8edd4e9e95650753d316032d0f96afb0db691e46f95bf299215b59f7cf2ac0f`. When run from this report package, provide the supplied `player` password using `--password` or `MYSQL_SHOP_PASSWORD`; no credential is stored in the report. With PyMySQL available, run from this report directory:
+The PoC file is `poc/exploit_mysql_shop.py`, SHA-256 `d8edd4e9e95650753d316032d0f96afb0db691e46f95bf299215b59f7cf2ac0f`. Save the code below as `poc/exploit_mysql_shop.py`, install PyMySQL, and provide the supplied `player` password using `--password` or `MYSQL_SHOP_PASSWORD`:
 
 ```bash
 python3 poc/exploit_mysql_shop.py --password "$MYSQL_SHOP_PASSWORD"
@@ -515,7 +505,7 @@ verified http://192.168.100.123/: pwned by Laboris
 
 `python3 -m py_compile` passed. This is actual target output, not a prediction. No 8.4.13 runtime test was performed. The PoC changes the homepage and a missed layout can restart `mysqld`; the challenge snapshot is the appropriate reset mechanism. The successful homepage was left intact as requested.
 
-Complete Python PoC, byte-for-byte identical to the attached file:
+Complete Python PoC:
 
 ```py
 #!/usr/bin/env python3
@@ -701,56 +691,23 @@ if __name__ == "__main__":
     raise SystemExit(main())
 ```
 
-### 5. Software Download Link
-
-- [Official MySQL downloads](https://dev.mysql.com/downloads/mysql/) and the [Docker Official Image page](https://hub.docker.com/_/mysql). The tested `mysql:8.4.11` image came from the supplied VM; current public availability of that older tag was not checked.
-- SHA-256 of the extracted `mysqld`: `b7fbad1d47baa9ed9ecaf4574d87a1f3c38ec279867502a3e5c9f9edf4ec3399`. The whole-image digest was not preserved. The inspected [MySQL 8.4.11 source tag](https://github.com/mysql/mysql-server/tree/mysql-8.4.11) is a source reference, not a checksum for the running package.
-
-### 6. Detection Guidance (Optional)
-
-Where SQL audit data is available, look for `EXTRACTVALUE` arguments containing unterminated `<![CDATA[`, repeated creation of long user-variable names with escaped NUL, and rapid reconnects. Heap corruption may coincide with `mysqld` exits; unexpected changes to the shared homepage are an outcome indicator in this topology. These suggestions follow the observed input and effect; audit-product coverage was not tested. Prefer a release with the inspected CDATA rejection branch and restrict untrusted accounts' access to vulnerable XML SQL functions.
-
-### 7. Attachments
-
-- `poc/exploit_mysql_shop.py`: the complete, actually executed network PoC shown above; SHA-256 is in section 4.
-- This report contains exact source excerpts, the SQL input construction, and observed target output. The target binary, libc, full GDB logs, and raw MySQL capture are **not attached**; no raw wire capture was saved.
-
-### 8. Disclosure Status
-
-Public MySQL 8.4.13 source contains an unterminated-CDATA fix. Whether this complete RCE chain has been publicly described or assigned a corresponding CVE, and any external disclosure history, are unconfirmed. This work did not send a report to Oracle, ZDI, or another external program. The ZDI submission date and researcher attribution preference are unknown. This private draft is not a submitted report.
-
 ## happycms
 
 
 
-### 0. Submission Information
-
-| Field | Value |
-| --- | --- |
-| Researcher / contact | Not provided / not provided |
-| Vendor / product | Ignite Realtime / Openfire |
-| Tested version | Openfire 5.1.2, `xmppserver-5.1.2.jar`, Manifest Implementation-Version 5.1.2 |
-| Vulnerability class | Identity authorization confusion, cross-account password change and plugin code execution; CWE-863 is a relevant classification |
-| Discovery date | Unknown; the preserved lab record is dated 2026-11-28 |
-| CVE / ZDI case ID | Unknown / unknown |
-
-### 1. Vulnerability Title
-
-Ignite Realtime Openfire 5.1.2 SASL Unicode identity authorization confusion enables administrator account takeover and plugin code execution.
-
-### 2. High-level Overview
+### Approach
 
 Mallory starts without an account or credentials. She registers `admın` (the middle character is U+0131, dotless i) through XMPP in-band registration, authenticates with her chosen password as the SASL PLAIN authentication identity (`authcid`), and requests `admin` as the authorization identity (`authzid`). The default case insensitive policy uses Java `equalsIgnoreCase` and treats these distinct stored usernames as the same identity. The server binds `admin@192.168.247.128/laboris`. Mallory then changes the real administrator password through that XMPP session, logs into the HTTP admin console, and uploads a Java plugin. In the lab, the plugin rewrote the public homepage; an independent unauthenticated GET returned `Hacked by Laboris`. The crossed boundary is between `authcid` and `authzid`. The exploit did not steal a session, break TLS, use a pre-existing account, or use SSH.
 
 The authorized target was an Ubuntu 24.04.3 x86\_64 lab VM at `192.168.247.128`, with XMPP on 5222 and the HTTP console on 9090. The chain needs in-band registration, password changes, `xmpp.auth.ignorecase`, and plugin upload enabled, plus an existing `admin` user. The 5.1.2 JAR defaults support these settings; the end-to-end VM run confirms the effective lab path. Deployment prevalence is unknown. One complete successful run is preserved; it does not establish a general success rate.
 
-I checked the JARs extracted read-only from the VM disk, JADX 1.5.6 reconstructions, the PoC, and the preserved run record. The original raw HTTP plugin upload POST was not retained; Section 4 explicitly records that evidence gap.
+I checked the JARs extracted read-only from the VM disk, JADX 1.5.6 reconstructions, the PoC, and the preserved run record. The original raw HTTP plugin upload POST was not retained; the verification below notes this evidence gap.
 
-### 3. Root Cause Analysis
+### Root cause
 
 **Expected boundary.** Because the account store distinguishes the usernames, the password for `admın` should authenticate only `admın`, not authorize `admin`. The assessed Openfire 5.1.2 main JAR is `../../extracted/openfire/lib/xmppserver-5.1.2.jar`, SHA-256 `7242ef85fc86f3bb762c63a5ee4a428634fbe81b47bfda3220891f8354c47e2e`. Its dependency `../../extracted/openfire/lib/libidn-1.35.jar` has SHA-256 `9090d92c93fc270c592680090473aae73e59131db2b6291f62025fc2c158d32d`. The following Java excerpts are JADX 1.5.6 reconstructions of these exact JARs. Their line numbers are generated decompiler locations, not original source locations. The packaged `web.xml` and delivered plugin source are labeled separately. Bytecode checks also confirmed that `DefaultAuthorizationPolicy` invokes `String.equalsIgnoreCase`, `UserManager` invokes `Stringprep.nodeprep`, and `IQRegisterHandler` uses the shown defaults and calls `User.setPassword`.
 
-#### 3.1 Anonymous registration of a distinct account
+#### Anonymous registration of a distinct account
 
 The registration handler defaults in-band registration and password changes to true unless overridden. A writable user provider is another prerequisite in this lab.
 
@@ -1013,7 +970,7 @@ The first request supplies `<username>admın</username>` and a random password c
 
 An independent Java check with this libidn 1.35 JAR found `nodeprep("admın") == "admın"`, while Java `"admın".equals("admin")` was false and `"admin".equalsIgnoreCase("admın")` was true. The bug is a conflict between two identity equivalence rules; the names are not merged during storage.
 
-#### 3.2 SASL checks one password, then authorizes another account
+#### SASL checks one password, then authorizes another account
 
 The script sends a Base64 encoding of UTF-8 `admin\0admın\0<registration password>` as its PLAIN payload. The first field is requested `authzid`; the second is password-checked `authcid`. The following function passes them separately to the password and authorization callbacks.
 
@@ -1267,7 +1224,7 @@ The session code below shows how the auth token establishes the JID and why late
     }
 ```
 
-#### 3.3 HTTP administrator login and plugin execution
+#### HTTP administrator login and plugin execution
 
 The packaged `web.xml` applies the `AuthCheck` filter to `*.jsp`.
 
@@ -1321,7 +1278,7 @@ The packaged `web.xml` applies the `AuthCheck` filter to `*.jsp`.
     }
 ```
 
-An unauthenticated request for `/plugin-admin.jsp` is therefore redirected by the filter; the independent raw 302 control appears in Section 4. After the real `admin` password has changed, the script submits `username=admin`, the new password, and matching CSRF cookie and field to the HTTP login. The generated JSP checks admin status, calls `AuthFactory.authenticate`, and puts the token in the session. This is a bounded continuous excerpt from the generated JSP; its HTML template and other authentication modes are outside the excerpt.
+An unauthenticated request for `/plugin-admin.jsp` is therefore redirected by the filter; the independent raw request below confirms the 302 response. After the real `admin` password has changed, the script submits `username=admin`, the new password, and matching CSRF cookie and field to the HTTP login. The generated JSP checks admin status, calls `AuthFactory.authenticate`, and puts the token in the session. This is a bounded continuous excerpt from the generated JSP; its HTML template and other authentication modes are outside the excerpt.
 
 **`../../extracted/openfire/lib/xmppserver-5.1.2.jar` → `org/jivesoftware/openfire/admin/login_jsp.java`, generated lines 220–266 (JADX 1.5.6, bounded exact excerpt).**
 
@@ -1636,11 +1593,11 @@ Its `initializePlugin` writes the shown HTML to the admin webapp’s public home
 
 The default authorization policy should permit `authcid` to claim `authzid` only when both resolve to the same account under the **same canonicalization rule used by account storage**. Different accounts should require an explicit authorized proxy policy. Unicode case folding alone must not establish account identity. A regression test should register `admın` through the real XMPP path, confirm it remains a distinct account from `admin`, then assert that its password cannot authorize `admin` or change the admin password. Also test ordinary same-account login, valid configured proxy authorization, and denial when registration or password changes are disabled. This is a proposed fix, not a verified shipped patch.
 
-### 4. Proof-of-Concept (PoC)
+### Exploitation and verification
 
 **Environment and prerequisites.** Authorized Ubuntu 24.04.3 x86\_64 lab VM, Openfire 5.1.2, ports 5222/9090, existing `admin` account, and effective in-band registration, password changes, default case insensitive authorization, and plugin upload. The Java libidn dependency is 1.35. The script uses STARTTLS but disables client certificate verification for the lab; exploitation does not rely on breaking TLS. Run from a fresh snapshot or a state in which `admın` has not been registered. The script changes the admin password, installs a plugin, and overwrites the homepage, so run it only in a restorable authorized lab and restore the snapshot afterward if needed.
 
-From this report directory:
+Save the complete script below as `poc/happycms_exploit.py` and run:
 
 ```bash
 python3 poc/happycms_exploit.py 192.168.247.128
@@ -1689,7 +1646,7 @@ Content-Length: 0
 Connection: close
 ```
 
-**Missing original triggering HTTP exchange:** The plugin-installing `POST /plugin-admin.jsp` and its response were not wire-captured. The multipart request constructed by the script must not be presented as captured traffic; this report therefore cannot provide the required complete authentic triggering raw request. The full `http_install` and `multipart` functions below show the fields and JAR construction. To close this gap before submission, capture the POST on a restored authorized VM, including Cookie, CSRF, Content-Type, boundary, binary body, and response, while protecting session and password values.
+**Verification note:** The original `POST /plugin-admin.jsp` that installed the plugin and its response were not captured. The `http_install` and `multipart` functions below show how the request fields and JAR were constructed; they are not a captured exchange.
 
 **Authentic independent unauthenticated public homepage request and response** from `http-public-homepage.raw`:
 
@@ -2063,25 +2020,3 @@ if __name__ == "__main__":
         print(f"error: {error}", file=sys.stderr)
         sys.exit(1)
 ```
-
-### 5. Software Download Link
-
-Official [download page](https://www.igniterealtime.org/downloads/) and [Openfire v5.1.2 GitHub release](https://github.com/igniterealtime/Openfire/releases/tag/v5.1.2). The release page publishes SHA-256 `354e14ebf80c03eee05649a43d52338a77797bb41529a4f1486c49e784119f9d` for `openfire_5.1.2_all.deb`. That is a vendor-published value, not a local hash measurement of the `.deb`. The tested artifact was the VM-extracted JARs whose measured hashes appear above. Consult the official release for installation guidance; a fresh installation’s effective settings and other deployment forms were not verified here.
-
-### 6. Detection Guidance (Optional)
-
-Review for a newly registered `admın` user, SASL PLAIN requesting `authzid=admin` with `authcid=admın`, then an `admin` password change, admin-console login, and plugin upload in sequence. The `Laboris Homepage` plugin and `Hacked by Laboris` homepage are indicators of this lab run only, not generic indicators of all exploitation. No server log capture was retained, so no particular log format is asserted to contain these events. As temporary exposure reduction, operators can disable in-band registration, password changes, default case insensitive authorization, or plugin upload as their workflows allow; these change functionality and should be tested first.
-
-### 7. Attachments
-
-- `poc/happycms_exploit.py`: complete Python exploit, SHA-256 `9aae6794c1ab623622a0366bb1de4f560c8465d9fd2ae2c1a408e71d02363c0f`, also fully embedded in Section 4.
-- `poc/LaborisPlugin.java` and `poc/plugin.xml`: readable plugin source and descriptor; the script embeds the equivalent compiled class and descriptor and builds the JAR.
-- `http-plugin-admin-noauth.raw`: authentic unauthenticated admin access-control request and response.
-- `http-public-homepage.raw`: authentic unauthenticated public homepage request and changed response.
-- `../../evidence/2026-11-28-end-to-end.md`: authorized VM run record; this is local repository evidence, not an externally submitted attachment.
-- `../../extracted/openfire/lib/xmppserver-5.1.2.jar` and `../../extracted/openfire/lib/libidn-1.35.jar`: assessed bytecode and dependency, SHA-256 `7242ef85fc86f3bb762c63a5ee4a428634fbe81b47bfda3220891f8354c47e2e` and `9090d92c93fc270c592680090473aae73e59131db2b6291f62025fc2c158d32d`, respectively.
-- Original raw plugin upload HTTP POST: not retained; this is an explicit evidence gap.
-
-### 8. Disclosure Status
-
-Public disclosure, vendor or other-program contact, ZDI submission date, and attribution preference are all unknown. There is no evidence here of a submitted report, CVE, or verified fixed release. This is a private draft; the missing original triggering POST capture should be obtained before formal submission.
