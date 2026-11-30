@@ -56,16 +56,29 @@ try {
     copy.querySelector('.heading-anchor')?.remove();
     return copy.textContent.trim();
   }));
-  for (const [slug, sections] of Object.entries({ 'alictf-2026-writeup': 2, 'goad-active-directory-lab': 1, 'qwb-2026-writeup': 2, 'rctf-2025-writeup': 3, 'suctf-2025-su-ad-su-pop': 3, 'suctf-2026-su-lightnovel': 1, 'hkcert-ctf-2025-writeup': 4, 'xctf-final-2025-kingding-kinding-revenge': 2 })) {
+  const checkQwbAdditions = async () => {
+    for (const id of ['gitlab-org', 'magic']) {
+      assert.equal(await bilingualTab.locator(`.article-content h2#${id}`).count(), 1, `${id} should appear in the article.`);
+      assert.equal(await bilingualTab.locator(`#toc-aside .toc a[href="#${id}"]`).count(), 1, `${id} should appear in the directory.`);
+    }
+    for (const name of ['gitlab-org-poc.zip', 'magic-poc.zip', 'magic-success.png']) {
+      const response = await bilingualTab.request.get(new URL(`${basePath}p/qwb-2026-writeup/${name}`, url).href);
+      assert.equal(response.status(), 200, `${name} should be available in both languages.`);
+      assert.deepEqual(await response.body(), await readFile(`content/post/qwb-2026-writeup/${name}`), `${name} should preserve the original file.`);
+    }
+  };
+  for (const [slug, sections] of Object.entries({ 'alictf-2026-writeup': 2, 'goad-active-directory-lab': 1, 'qwb-2026-writeup': 4, 'rctf-2025-writeup': 3, 'suctf-2025-su-ad-su-pop': 3, 'suctf-2026-su-lightnovel': 1, 'hkcert-ctf-2025-writeup': 4, 'xctf-final-2025-kingding-kinding-revenge': 2 })) {
     await bilingualTab.goto(new URL(`p/${slug}/`, url).href, { waitUntil: 'domcontentloaded' });
     assert.equal(await bilingualTab.locator('html').getAttribute('lang'), 'zh-CN');
     const zhHeadings = await articleHeadings();
     assert.equal(zhHeadings.filter(text => text === (slug === 'goad-active-directory-lab' ? '实验思路' : '解题思路')).length, sections, `${slug} should introduce each approach in Chinese.`);
+    if (slug === 'qwb-2026-writeup') await checkQwbAdditions();
     await bilingualTab.locator('.language-switch').click();
     assert.equal(new URL(bilingualTab.url()).pathname, `${basePath}en/p/${slug}/`);
     assert.equal(await bilingualTab.locator('html').getAttribute('lang'), 'en');
     const enHeadings = await articleHeadings();
     assert.equal(enHeadings.filter(text => text === (slug === 'goad-active-directory-lab' ? 'Lab approach' : 'Approach')).length, sections, `${slug} should introduce each approach in English.`);
+    if (slug === 'qwb-2026-writeup') await checkQwbAdditions();
     assert.equal(await bilingualTab.locator('.translation-notice').count(), 0, 'English articles should not display a translation notice.');
     await bilingualTab.locator('.language-switch').click();
     assert.equal(new URL(bilingualTab.url()).pathname, `${basePath}p/${slug}/`);
