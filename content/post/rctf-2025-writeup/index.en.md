@@ -7,14 +7,21 @@ tags: ["RCTF", "Web", "Java"]
 categories: ["CTF"]
 description: "Writeups for RootKB, RootKB--, and maybe_easy."
 tocOpen: true
-machineTranslated: true
 ---
 
-This article records three web challenges of RCTF 2025: RootKB, RootKB-- and maybe_easy, which respectively involve dynamic library hijacking, Redis deserialization and Java deserialization exploitation chain.
+This writeup covers three RCTF 2025 web challenges: RootKB uses shared-library hijacking, RootKB-- targets pickle data in Redis, and maybe_easy builds a Java deserialization chain.
 
 ## RootKB
 
-I was a little surprised when I saw the problem solving situation: the latest version has 7 to 8 solutions, but the lower version has 0 solutions.
+### Approach
+
+Compare the application versions and locate the writable `sandbox.so`. If a later process loads that library through `LD_PRELOAD`, the file write can be turned into code execution.
+
+### Root cause
+
+A library specified by `LD_PRELOAD` participates in dynamic linking when the target process starts. Allowing an attacker to overwrite that library makes the intended sandbox component an execution entry point.
+
+The solve counts surprised me: the newer version had seven or eight solves, while the older version had none.
 
 ![RootKB writeup screenshot 1](1.png)
 
@@ -26,7 +33,9 @@ The developer used `sandbox.so` to fix SSRF, but then introduced RCE. This fix i
 
 ![RootKB writeup screenshot 3](3.png)
 
-### Exploit script
+### Exploitation and verification
+
+#### Exploit script
 
 ```python
 #!/usr/bin/env python3
@@ -415,17 +424,29 @@ void _revshell_init(void) {
 }
 ```
 
-Receive Shell on VPS, get FLAG.
+Catch the shell on the VPS and retrieve the flag.
 
 ![RootKB writeup screenshot 4](4.png)
 
 ## RootKB--
 
+### Approach
+
+This version takes a different route from `LD_PRELOAD`. The script uses the tool-debug endpoint to place a pickle payload in the token cache in Redis, then relies on the application reading that cache entry.
+
+### Root cause
+
+Writing to Redis alone does not execute the payload: the application must subsequently deserialize the attacker-controlled cache value as trusted pickle data. The script requires access to the login, debug endpoint, and Redis, and the matching token must actually be read.
+
 I'm not familiar with Python sandbox bypass, but you can use Redis to trigger pickle deserialization. Below is the exploit script.
 
 ![RootKB-- writeup screenshot 1](5.png)
 
-### Exploit script
+### Exploitation and verification
+
+The script below is the original working material. Configure the target, login, and Redis first. The callback address is hard-coded separately in `PickleRCE.__reduce__`; changing `command_to_execute` does not change that payload. The notes do not retain an independent success response for this step, so execution must be checked against the actual callback or target output.
+
+#### Exploit script
 
 ```python
 #!/usr/bin/env python3
@@ -666,7 +687,11 @@ if __name__ == "__main__":
 
 ## maybe_easy
 
-This is a classic Java deserialization challenge. You can review [SU18 师傅的文章](https://su18.org/post/hessian/) first.
+### Approach
+
+Use the whitelist to find a deserialization entry point, route the comparison in `Maybe` through a Spring `InvocationHandler`, and reach JNDI for the next stage.
+
+This is a classic Java deserialization challenge. You can review [SU18’s article](https://su18.org/post/hessian/) first.
 
 ```java
 static {
@@ -678,7 +703,9 @@ static {
 }
 ```
 
-### Whitelist and exploit chain analysis
+### Root cause
+
+#### Whitelist and exploit chain analysis
 
 Observing the whitelist, we found that it is closely related to the two chains `Spring AOP` and `Spring Context & AOP`, and the likely exploitation path involves JNDI.
 
@@ -746,7 +773,9 @@ Then find `TargetBeanObjectFactory`. `SimpleJndiBeanFactory` implements the `Bea
 
 ![maybe_easy writeup screenshot 11](16.png)
 
-### Exploit script
+### Exploitation and verification
+
+#### Exploit script
 
 The PoC is as follows: Use java-chains to inject in-memory web shells through JNDI secondary deserialization.
 
@@ -850,6 +879,6 @@ public class PoC1 {
 
 ![maybe_easy writeup screenshot 12](17.png)
 
-Thanks to the master who created the challenge for being merciful, I finally got it done this time. After learning Java for so long, it would be really sad if I failed again.
+Thanks to the challenge author for going easy on us. After spending so long learning Java, I was relieved to get a solve this time.
 
 ![maybe_easy writeup screenshot 13](18.png)

@@ -13,6 +13,18 @@ tocOpen: true
 
 > 笔记记录的是 2023 年的实验环境和当时的工具版本。GOAD 的安装方式、工具参数和系统补丁状态可能已经变化；部署时请结合 [GOAD 官方项目](https://github.com/Orange-Cyberdefense/GOAD)的当前说明。MS14-068 部分主要记录原理与工具用法，不代表在这套实验环境中已成功利用。
 
+## 实验思路
+
+这篇不是单道 CTF 题，而是一条从零进入域环境的实验路线：先搭建并确认网络连通，再枚举域、用户与服务；取得低权限凭据后继续分析 Kerberos、名称解析投毒、NTLM 中继和域内权限。
+
+## 原理分析
+
+每一步的前提不同：匿名枚举取决于目标配置；AS-REP Roasting 和 Kerberoasting 依赖对应的账户或服务条件；NTLM 中继受签名、通道绑定与协议限制；委派和漏洞利用还要看权限、系统版本及补丁。下面保留实际命令与观察结果，未成功的尝试也会明确标出。
+
+## 实验与验证
+
+下面按搭建、枚举、中继和已有权限利用的顺序记录具体步骤与结果。
+
 ## 一、GOAD 靶场搭建
 
 ### 成功案例
@@ -244,6 +256,8 @@ SMB         192.168.56.11   445    WINTERFELL       [*] Windows 10.0 Build 17763
 测试成功
 
 ## 三、侦查与扫描
+
+先确认主机与域的对应关系，再根据 DNS 和开放端口验证角色。SMB 签名状态可以为后续中继提供线索，但不能单独证明一台机器是不是域控。
 
 ### 枚举网络
 
@@ -922,6 +936,8 @@ Service detection performed. Please report any incorrect results at <https://nma
 ```
 
 ## 四、寻找域用户
+
+这一阶段先尝试匿名枚举和用户名探测，再根据实际密码策略选择可用的口令恢复方式；密码喷洒仍可能导致账户锁定。
 
 ### 匿名枚举 DC
 
@@ -1749,7 +1765,7 @@ Script krb5-enum-users摘要:
 
 > 有效的用户名将引起AS-REP响应中的TGT或错误KRB5KDC_ERR_PREAUTH_REQUIRED，表示需要用户执行预身份验证
 
-当爆破用户时，badpwdcount值不会增加
+这里的用户名枚举请求不提交口令；账户计数和锁定行为仍需结合实际环境与工具确认。
 
 用CME工具PoC:
 
@@ -1981,6 +1997,8 @@ SMB         192.168.56.11   445    WINTERFELL       north.sevenkingdoms.local\Ad
 
 ## 五、用户与域环境枚举
 
+有了有效账户后，继续检查用户、SPN、共享和 ACL。Kerberoasting 的关键是取得服务票据并离线猜测服务账户口令，而不是直接从票据中读出明文密码。
+
 ### 列出用户
 
 - 当您在活动目录上获得一个帐户时，要做的第一件事总是**获得完整的用户列表**
@@ -2109,30 +2127,20 @@ distinguishedName: CN=maester.pycelle,OU=Crownlands,DC=sevenkingdoms,DC=local
 
 #### Kerberos协议
 
-[Kerberos协议概述](https://y4er.com/posts/kerberos-as_req-and-as_rep/):
-> Kerberos是一种由MIT(麻省理工大学)提出的一种网络身份验证协议
+Kerberos 的三个主要角色是客户端、提供服务的服务器，以及负责发放票据的密钥分发中心（KDC）。在 Active Directory 环境中，域控制器运行 KDC 服务。票据用于认证；能否访问具体资源还要由服务结合授权信息与访问控制策略判断。
 
-> 它旨在通过使用密钥加密技术为客户端/服务器应用程序提供强身份验证
+可参考 [Kerberos 协议概述](https://y4er.com/posts/kerberos-as_req-and-as_rep/)。
 
-> 在Kerberos协议中主要是有三个角色的存在:
-
->
-> 1. 访问服务的Client(以下表述为Client 或者用户)
-> 2. 提供服务的Server(以下表述为服务)
-> 3. KDC(Key Distribution Center)密钥分发中心 kerberos 测试工具介绍
-
-> 其中KDC服务默认会安装在一个域的域控中，而Client和Server为域内的用户或者是服务，如HTTP服务，SQL服务在Kerberos中Client是否有权限访问Server端的服务由KDC发放的票据来决定
-
-kerberos的简化认证认证过程如下图
+下面是简化后的流程，可结合 [Microsoft 的 AS 交换说明](https://learn.microsoft.com/en-us/windows/win32/secauthn/authentication-service-exchange)和 [TGS 交换说明](https://learn.microsoft.com/en-us/windows/win32/secauthn/ticket-granting-service-exchange)一起看：
 
 ![kerberos](part4-kerberos.png)
 
-1. AS_REQ: Client向KDC发起AS_REQ,请求凭据是Client hash加密的时间戳
-2. AS_REP: KDC使用Client hash进行解密，如果结果正确就返回用krbtgt hash加密的TGT票据，TGT里面包含PAC,PAC包含Client的sid，Client所在的组
-3. TGS_REQ: Client凭借TGT票据向KDC发起针对特定服务的TGS_REQ请求
-4. TGS_REP: KDC使用krbtgt hash进行解密，如果结果正确，就返回用服务hash 加密的TGS票据(这一步不管用户有没有访问服务的权限，只要TGT正确，就返回TGS票据)
-5. AP_REQ: Client拿着TGS票据去请求服务
-6. AP_REP: 服务使用自己的hash解密TGS票据如果解密正确，就拿着PAC去KDC那边问Client有没有访问权限，域控解密PAC获取Client的sid，以及所在的组，再根据该服务的ACL，判断Client是否有访问服务的权限
+1. **AS-REQ**：客户端向 KDC 请求 TGT；常见的预认证方式会使用由用户口令派生的密钥加密时间戳。
+2. **AS-REP**：KDC 验证请求后返回 TGT 和会话密钥材料。TGT 使用 KDC 的密钥保护；客户端用自己的密钥解开返回给自己的会话密钥。
+3. **TGS-REQ**：客户端携带 TGT 和认证信息，向 KDC 请求特定服务的票据。
+4. **TGS-REP**：KDC 检查请求，返回服务票据及相关会话密钥；服务票据由目标服务账户的密钥保护。
+5. **AP-REQ**：客户端向服务提交服务票据和认证信息；服务验证后结合授权策略判断是否允许访问。
+6. **AP-REP**：需要双向认证时，服务使用会话密钥构造响应，供客户端验证。
 
 #### SPN简介
 
@@ -2156,20 +2164,13 @@ serviceclass/host:port/servicename
 2. host有两种形式，FQDN和NetBIOS名，例如server01.test.com和server01
 3. 如果服务运行在默认端口上，则端口号(port)可以省略
 
-**kerberoasting:**
-> 通过SPN发现服务(比如MSSQL)
->
-> 具有域内普通用户权限
->
-> 向SPN服务进行交互,请求Kerberos票据(当用户的TGT被验证为有效时，TGS会向用户发送一张票据，该票据使用与SPN关联服务的计算机服务账号相同的NTLM Hash，比如MSSQL账户的Hash)
->
-> 根据字典爆破生成Hash,去尝试打开该Kerberos票据
->
-> 如果成功,则获得了MSSQL服务账户的密码
->
-> 攻击者可以伪造TGS白银票据,在TGS中标识访问账号为域管理员账号 从而获取服务的域管理员访问权限
->
-> 或者用于委派攻击(服务账号大多都会被设置委派，如果是非约束委派，则获取服务账号的口令后，可直接获取域管理员权限)
+**Kerberoasting 的思路：**
+
+1. 用域内有效身份枚举 SPN，并向 KDC 请求对应的服务票据。
+2. 服务票据中的加密部分受 SPN 所属服务账户的密钥保护，可以对候选口令进行离线尝试。加密类型可能是 RC4 或 AES，具体取决于账户和环境配置。
+3. 如果口令被猜出，便获得该服务账户的凭据。能访问哪些服务、能否进一步利用委派，仍取决于账户权限、服务配置和其他条件；并不自动获得域管理员权限。
+
+服务账户密钥在某些条件下也可用于伪造针对该服务的 Silver Ticket，但实际授权范围仍由目标服务和环境决定。
 
 - 在活动目录中，我们经常会看到设置了 SPN 的用户
 
@@ -2616,7 +2617,7 @@ Traceback (most recent call last):
 impacket.krb5.kerberosv5.KerberosError: Kerberos SessionError: KRB_AP_ERR_BAD_INTEGRITY(Integrity check on decrypted field failed)
 ```
 
-所以添加参数--auth-method ntml
+因此指定 `--auth-method ntlm`，强制使用 NTLM。
 
 - --auth-method {auto,ntlm,kerberos} 身份验证方法。强制使用Kerberos或NTLM，或者使用自动模式，在Kerberos失败时使用NTLM
 
@@ -2797,6 +2798,8 @@ bloodhound-python --zip -c All -d north.sevenkingdoms.local -u brandon.stark -p 
 ```
 
 ## 六、名称解析投毒与 NTLM 中继
+
+这里分别观察认证响应捕获和中继：前者可能供离线口令猜测，后者尝试把一次认证转发到其他服务。实际能否中继取决于目标协议及其保护配置。
 
 ### Responder
 
@@ -3634,6 +3637,8 @@ LDAP-CHE... 192.168.56.11   389    WINTERFELL       Channel Binding is set to "N
 
 ## 七、利用已有域用户权限
 
+最后记录几条基于已有域用户权限的路线。每条链都需要分别核对权限和补丁；其中 MS14-068 只整理原理和工具用法，不代表在此环境成功利用。
+
 ### MS14-068
 
 #### MS14-068 简要概述
@@ -3930,7 +3935,7 @@ TGS_REQ:
 [*] Saving ticket in administrator@CIFS_winterfell.north.sevenkingdoms.local@NORTH.SEVENKINGDOMS.LOCAL.ccache
 ```
 
-- 提供ST进行DCSync（卷影拷贝服务 读取ntds.dit）
+- 使用服务票据运行 `secretsdump`。本次输出显示通过 DRSUAPI 获取域数据；DCSync 使用目录复制接口，与通过卷影复制读取 `ntds.dit` 是不同的方式。
 
 ```bash
 export KRB5CCNAME=administrator@CIFS_winterfell.north.sevenkingdoms.local@NORTH.SEVENKINGDOMS.LOCAL.ccache

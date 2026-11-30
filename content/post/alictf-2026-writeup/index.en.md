@@ -7,14 +7,17 @@ tags: ["ALICTF", "Web", "Java"]
 categories: ["CTF"]
 description: "Analysis and exploitation notes for Fileury and MHGA."
 tocOpen: true
-machineTranslated: true
 ---
 
-This article records two web challenges of ALICTF 2026: Fileury constructs file writing through Apache Fury deserialization, and MHGA revolves around the an exploit chain involving JNDI, Hessian, and JDBC.
+This writeup covers two ALICTF 2026 web challenges. Fileury turns Apache Fury deserialization into a file write; MHGA combines JNDI, Hessian, and JDBC into an exploit chain.
 
 ## Fileury
 
-I have been quiet for a long time since the battle of RCTF, and I was beaten to a loss in 0CTF. I never thought that Alibaba Cloud CTF would allow me to find a place to use it now.
+### Approach
+
+Fury’s blacklist blocks most familiar command-execution gadgets. I first look for an allowed file-write chain, then turn that write into code execution by overwriting the not-yet-loaded `dnsns.jar` and triggering its class loader.
+
+After a quiet stretch following RCTF and a rough time at 0CTF, I finally found a challenge at ALICTF where I could put these ideas to use.
 
 Let’s start with the challenge. The challenge uses Apache Fury for deserialization. The configuration is as follows:
 
@@ -26,7 +29,9 @@ Fury fury = Fury.builder()
 Object obj = fury.deserialize(Base64.getDecoder().decode(input));
 ```
 
-### Blacklist analysis
+### Root cause
+
+#### Blacklist analysis
 
 Fury maintains a class blacklist through `fury/disallowed.txt`, and will check whether the class name is in the blacklist during deserialization.
 
@@ -40,11 +45,11 @@ static void checkNotInDisallowedList(String clsName) {
 }
 ```
 
-After reviewing last year's problem solution, we found that the current environment is missing the `com.feilong` dependency. Therefore, the solution of secondary deserialization to bypass the blacklist is invalid, and we need to continue to look for the exploit chain.
+Last year’s secondary-deserialization bypass relied on `com.feilong`, which is absent here, so I had to look for another chain.
 
 ![Fileury writeup screenshot 1](2.png)
 
-The blacklist intercepts most commonly used deserialized Gadget classes:
+The blacklist blocks most common deserialization gadget classes:
 
 | Gadget Class | Status |
 | ------------------------------- | --------------------------------------- |
@@ -52,10 +57,10 @@ The blacklist intercepts most commonly used deserialized Gadget classes:
 | `InvokerTransformer` | ❌ Intercepted |
 | `ChainedTransformer` | ❌ Intercepted |
 | `ConstantTransformer` | ❌ Intercepted |
-| `TiedMapEntry` | ❌ The Transformer that is not in the blacklist but depends on it is blocked |
+| `TiedMapEntry` | ❌ Not blacklisted itself, but the transformers it depends on are blocked |
 | `BadAttributeValueExpException` | ❌ Intercepted |
 
-Key classes that are not intercepted:
+Key classes that are not blocked:
 
 - `org.aspectj.weaver.tools.cache.SimpleCache$StoreableCachingMap`
 - `org.apache.commons.collections.map.LazyMap`
@@ -68,9 +73,9 @@ At first I tried to find a secondary deserialization entry using last year's ide
 
 ![Fileury writeup screenshot 2](3.png)
 
-### Construct arbitrary file writing chain
+#### Construct arbitrary file writing chain
 
-Just when I was at a loss what to do, I suddenly remembered the `StoreableCachingMap` chain mentioned by Boss Meizijiu in the Non-RCE solution. This chain can write files in any path, luckily avoiding the interception of the blacklist!
+Then I remembered the `StoreableCachingMap` chain from Meizijiu’s Non-RCE writeup. It provides an arbitrary file write and, luckily, avoids the blacklist.
 
 ```text
 HashSet.readObject()
@@ -192,15 +197,17 @@ PriorityQueue.readObject()
   → 写入文件 key，内容为 value
 ```
 
-### Overwrite dnsns.jar and trigger loading
+### Exploitation and verification
 
-After having the ability to write files, I tried scheduled tasks, `LD_PRELOAD`, `charsets.jar`, etc., but none of them worked. This wave of twists and turns made me think that the first blood was going to be given away to others.
+#### Overwrite dnsns.jar and trigger loading
+
+With a file write in hand, I tried scheduled tasks, `LD_PRELOAD`, and `charsets.jar`, but none worked. For a moment I thought first blood had slipped away.
 
 ![Fileury writeup screenshot 4](5.png)
 
 At this point I remembered a Fastjson file-write bypass: enable `-verbose:class` and monitor class loading to find a JAR that has not yet been loaded, then overwrite it.
 
-By monitoring the class loading situation, `dnsns.jar` is not loaded!
+The class-loading trace showed that `dnsns.jar` had not been loaded.
 
 ```text
 2026-02-02 13:51:14 [Loaded java.util.concurrent.ThreadPoolExecutor$AbortPolicy from /usr/local/openjdk-8/jre/lib/rt.jar]
@@ -225,7 +232,7 @@ By monitoring the class loading situation, `dnsns.jar` is not loaded!
 2026-02-02 13:51:14 [Loaded java.util.concurrent.atomic.LongAdder from /usr/local/openjdk-8/jre/lib/rt.jar]
 ```
 
-This means that `dnsns.jar` loading can be triggered by deserializing `sun.net.spi.nameservice.dns.DNSNameServiceDescriptor`. This carbine shot brought the deadlock back to life.
+Deserializing `sun.net.spi.nameservice.dns.DNSNameServiceDescriptor` can trigger `dnsns.jar` to load, giving us a way forward.
 
 ```java
 package reproduce;
@@ -261,15 +268,15 @@ public class ExpDNS {
 }
 ```
 
-As for `dnsns.jar`, how to change it? The bytecode can be modified using `JarEditor`.
+`JarEditor` can modify the bytecode in `dnsns.jar`.
 
 ![Fileury writeup screenshot 5](6.png)
 
-First send the package to cover `dnsns.jar`, then send the package to trigger the loading of malicious classes to complete RCE.
+First send a payload that overwrites `dnsns.jar`, then send another that triggers the modified class to load and execute.
 
 ![Fileury writeup screenshot 6](7.png)
 
-After the game, I tried to explain to her what Apache Fury's blacklist bypass was, and how that `dnsns.jar` override was a masterstroke. She just looked at me lightly and turned around and left.
+After the competition, I tried to explain the Fury blacklist bypass and the `dnsns.jar` overwrite. She gave me a look and walked away.
 
 At that moment I understood
 
@@ -279,17 +286,23 @@ At that moment I understood
 
 ### References
 
-1. [AliyunCTF2025 题解之 Jtools Fury 反序列化利用分析](https://mp.weixin.qq.com/s/dMl0aEg6p7w7MKlUe7pCdg?poc_token=HO5E0WejTX00WfrQI8oI22YsiTkxiEcLfLgbYyWv)
-2. [AliyunCTF2025-JTools分析](https://eddiemurphy89.github.io/2025/03/01/AliyunCTF2025-JTools分析/#前言)
-3. [Time competition in Servlet and AspectJWeaver deserialization Gadget construction [non-RCE problem solution\]](https://meizjm3i.github.io/2021/03/07/Servlet中的时间竞争以及AsjpectJWeaver反序列化Gadget构造-AntCTFxD-3CTF-non-RCE题解/)
+1. [AliyunCTF 2025 JTools: Fury deserialization analysis](https://mp.weixin.qq.com/s/dMl0aEg6p7w7MKlUe7pCdg?poc_token=HO5E0WejTX00WfrQI8oI22YsiTkxiEcLfLgbYyWv)
+2. [AliyunCTF 2025 JTools analysis](https://eddiemurphy89.github.io/2025/03/01/AliyunCTF2025-JTools分析/#前言)
+3. [Servlet race conditions and AspectJWeaver deserialization gadgets [Non-RCE writeup\]](https://meizjm3i.github.io/2021/03/07/Servlet中的时间竞争以及AsjpectJWeaver反序列化Gadget构造-AntCTFxD-3CTF-non-RCE题解/)
 4. [[Java Puzzle #3 WP\] Fastjson write ascii JAR RCE](https://mp.weixin.qq.com/s/9e0V4bnV6fuGAfO1AKLYdw)
-5. [可惜她不玩街霸，也没人懂我的⚡超！⚡级！⚡炎！🔥舞！🔥爆！⚡爆！⚡回！⚡](https://www.bilibili.com/video/BV1kdnszCEUy/?spm_id_from=333.337.search-card.all.click&vd_source=6870219ddced853e80ae239d5319e97c)
+5. [Street Fighter finishing-move meme ⚡🔥⚡](https://www.bilibili.com/video/BV1kdnszCEUy/?spm_id_from=333.337.search-card.all.click&vd_source=6870219ddced853e80ae239d5319e97c)
 
 ## MHGA
 
-I once swore that I would never shed tears for Java again in my life, but MHGA's JNDI + Hessian + JDBC combination hole still made me cry. 😭
+### Approach
 
-### Entry point {#entry-point}
+Start with the controllable JNDI lookup and use `HessianProxyFactory` to create a proxy. Returning that proxy alone does not call a method on it, so the next step uses `ViburDBCPObjectFactory` and Databricks JDBC to reach another JNDI lookup. `JndiLoginModule` then calls the proxy and triggers Hessian deserialization.
+
+I swore Java would never make me cry again, but MHGA’s JNDI, Hessian, and JDBC combination proved me wrong. 😭
+
+### Root cause
+
+#### Entry point {#entry-point}
 
 The challenge provides a Spring Boot application. Its `Web.java` endpoint takes an `X-Lookup-URL` header and performs a JNDI `lookup` on its value.
 
@@ -301,7 +314,7 @@ new InitialContext().lookup(url);
 
 This is a typical JNDI injection entry, and the JDK version is OpenJDK 11.0.29.
 
-### Stage 1: Construct the Hessian chain {#stage-1-hessian-chain}
+#### Stage 1: Construct the Hessian chain {#stage-1-hessian-chain}
 
 The challenge title hints at Hessian. The dependencies show that `com.caucho.hessian.client.HessianProxyFactory` implements `javax.naming.spi.ObjectFactory`.
 
@@ -342,11 +355,11 @@ An attacker could return a crafted `Reference` via JNDI:
 2. **type**: Set to any interface (for example, `javax.naming.directory.DirContext`).
 3. **url**: Set to an attacker-controlled HTTP address.
 
-When `JndiLoginModule` obtains this object, it is actually a Hessian proxy. Once it calls any method of the object (such as `DirContext.search`), the Hessian proxy intercepts the call and serializes the method call sent to the attacker's URL via an HTTP POST request.
+The object returned to `JndiLoginModule` is a Hessian proxy. When it calls a method such as `DirContext.search`, the proxy serializes the invocation and sends it to the attacker-controlled URL in an HTTP POST.
 
-When the attacker responds to the HTTP request, it returns a malicious Hessian serialized data (RPC Reply). The client will deserialize the data after receiving the response, thus triggering the Gadget Chain.
+The attacker replies with a malicious serialized Hessian RPC response. The client deserializes the response, triggering the gadget chain.
 
-As for the Hessian Payload, after discovering that the environment has a Jackson dependency, you can use `Jackson POJONode` to trigger the getter method of `UnixPrintService` to achieve RCE.
+The environment includes Jackson, so the Hessian payload can use `POJONode` to trigger a `UnixPrintService` getter and reach RCE.
 
 If you are not familiar with `UnixPrintService`, you can refer to the "Magic In Java API" topic shared by yemoli at KCon 2023.
 
@@ -449,11 +462,11 @@ public class ExploitGenerator {
 
 Returning the Hessian proxy object directly through JNDI will not trigger RCE immediately, because `InitialContext.lookup` only returns the object and does not necessarily call any of its methods.
 
-### Stage 2: From ViburDBCPObjectFactory to Databricks JDBC {#stage-2-vibur-to-databricks}
+#### Stage 2: From ViburDBCPObjectFactory to Databricks JDBC {#stage-2-vibur-to-databricks}
 
-First of all, I think of `LookupRef` mentioned by Master Qianlan in "Exploring the Exploitation Method of JNDI Vulnerability under High Version JDK". It can trigger a second JNDI request, and subsequent calls to `getClass()` trigger Hessian deserialization, but it only exists in the Tomcat dependency.
+I first considered `LookupRef`, described in Qianlan’s work on JNDI exploitation on newer JDKs. It can trigger a second JNDI request, but the required Tomcat dependency is absent here.
 
-Is this a deadlock, Bro😭😭😭
+At this point the chain seemed stuck. 😭
 
 ```java
 LookupRef ref = new LookupRef("java.lang.String","look");
@@ -579,7 +592,7 @@ Client {
 };
 ```
 
-When the JDBC driver loads this configuration and performs authentication, `JndiLoginModule` will read `user.provider.url` and execute `ctx.lookup()`, and the entire attack chain will be closed.
+When the JDBC driver loads this configuration and authenticates, `JndiLoginModule` reads `user.provider.url` and calls `ctx.lookup()`, completing the chain.
 
 **Exploit chain:**
 
@@ -591,13 +604,15 @@ When the JDBC driver loads this configuration and performs authentication, `Jndi
 6. **Hessian**: Return `HessianProxy` (a `DirContext` proxy)
 7. **JAAS**: Call `proxy.search()` -> trigger Hessian request
 8. **Server**: Deserialize Hessian Payload -> `UnixPrintService` -> RCE
-9. **RCE**: `chmod 444 /flag && cat /flag` -> CAT FLAG
+9. **RCE**: `chmod 444 /flag && cat /flag` -> read the flag
 
 ![MHGA writeup screenshot 3](11.png)
 
-### Stage 3: Get the flag {#stage-3-get-flag}
+### Exploitation and verification
 
-Modify the `JNDIMap` project of master x1r0z. For specific changes, please refer to [JNDIMap 分支](https://github.com/N1etzsche0/JNDIMap).
+#### Stage 3: Get the flag {#stage-3-get-flag}
+
+I modified x1r0z’s `JNDIMap`; see my [JNDIMap branch](https://github.com/N1etzsche0/JNDIMap) for the changes.
 
 ![MHGA writeup screenshot 4](12.png)
 
@@ -607,14 +622,14 @@ Cool! 😎This is called RCE🎶! 😋👍So cool! 😎This is called RCE🎶! �
 
 GGWP
 
-The green mountains remain unchanged and the green water flows forever. We meet again in the mountains and rivers, see you in the next WP
+Until the next writeup!
 
 ![MHGA writeup screenshot 6](14.png)
 
 ### References
 
 1. [Magic In Java Api](https://github.com/knownsec/KCon/blob/master/2023/Magic In Java Api.pdf)
-2. [探索高版本 JDK 下 JNDI 漏洞的利用方法](https://tttang.com/archive/1405/)
-3. [CVE-2024-49194 Databricks JDBC 驱动 JNDI 注入漏洞分析](https://mp.weixin.qq.com/s/UdKf8PhTlXuWwfBDQXDGuA)
+2. [Exploring JNDI exploitation on newer JDK versions](https://tttang.com/archive/1405/)
+3. [CVE-2024-49194: Databricks JDBC JNDI injection analysis](https://mp.weixin.qq.com/s/UdKf8PhTlXuWwfBDQXDGuA)
 4. [JNDIMap](https://github.com/X1r0z/JNDIMap)
-5. [NIKO15次梦碎Major](https://www.bilibili.com/video/BV1AZmEBVEsU/?share_source=copy_web&vd_source=8c76f8e232993e8e3083ed467fe773f7)、[😭一生只哭18次😭](https://www.bilibili.com/video/BV1GEm9BoEnq/?spm_id_from=333.337.search-card.all.click&vd_source=6870219ddced853e80ae239d5319e97c)、[【活着】“所以生命啊，它苦涩如歌”](https://www.bilibili.com/video/BV15Y4y117sn/?share_source=copy_web&vd_source=8c76f8e232993e8e3083ed467fe773f7)
+5. [NiKo’s Major heartbreak](https://www.bilibili.com/video/BV1AZmEBVEsU/?share_source=copy_web&vd_source=8c76f8e232993e8e3083ed467fe773f7)、[Crying only 18 times in a lifetime 😭](https://www.bilibili.com/video/BV1GEm9BoEnq/?spm_id_from=333.337.search-card.all.click&vd_source=6870219ddced853e80ae239d5319e97c)、[“Life is a bitter song”](https://www.bilibili.com/video/BV15Y4y117sn/?share_source=copy_web&vd_source=8c76f8e232993e8e3083ed467fe773f7)

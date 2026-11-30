@@ -7,7 +7,6 @@ tags: ["HKCERT CTF", "Web", "Java", "Deserialization", "DuckDB"]
 categories: ["CTF"]
 description: "HKCERT CTF 2025 web writeups covering Apache configuration, DuckDB extensions, Hessian deserialization, and Java file reads."
 tocOpen: true
-machineTranslated: true
 ---
 
 The HKCERT CTF 2025 online preliminary round ran from 16:00 on December 19 to 16:00 on December 21, Hong Kong time. This article covers four challenges: BabyUpload, Dam-Breach, Hessian-Labyrinth and NetWatcher.
@@ -15,23 +14,27 @@ The HKCERT CTF 2025 online preliminary round ran from 16:00 on December 19 to 16
 
 ## BabyUpload
 
+### Approach
+
 Use an Apache expression to read the file by uploading `.htaccess` and get the result from the redirect response.
 
-### 1. Information collection and testing
+#### 1. Information collection and testing
 
-The challenge presents a file upload page titled "P-Phobia Upload". When trying to upload `shell.php`, the file is intercepted; uploading `test.txt` or pictures can be successful and the upload path will be returned, such as `/uploads/test.txt`.
+The challenge presents a file-upload page titled “P-Phobia Upload”. Uploading `shell.php` is blocked, but `test.txt` and images are accepted, and the page returns a path such as `/uploads/test.txt`.
 
 The application appears to filter the PHP extension and run on Apache. Uploading an `.htaccess` file succeeds.
 
-### 2. Vulnerability analysis
+### Root cause
+
+#### 2. Vulnerability analysis
 
 Now that we can upload `.htaccess`, we can control what Apache does with the files in that directory.
-There are usually several ideas:
+There are two possible approaches:
 
 1. **Parse an image as PHP**: use `AddType application/x-httpd-php .jpg`. However, under the "P-Phobia" setting, the file content may also be filtered for `<?php`, or the server may have disabled the parsing of other suffixes.
-2. **Leak files using Apache expressions**: This is a non-RCE solution, reading the Flag directly.
+2. **Leak files using Apache expressions**: read the flag directly without RCE.
 
-Apache 2.4.x version supports expression syntax (Expression Parser). We can use the `Redirect` directive to redirect the request and include the file content we want in the redirected URL.
+Apache 2.4 supports expressions in directives such as `Redirect`, allowing the file contents to be included in the redirect URL.
 
 **Payload structure:**
 
@@ -43,7 +46,9 @@ redirect permanent "/%{BASE64:%{FILE:/flag}}"
 - `%{FILE:/flag}`: Read the contents of `/flag` in the file system.
 - `%{BASE64:...}`: Base64-encode the read content to prevent newlines or special characters from damaging the HTTP Header structure.
 
-### 3. Exploitation
+### Exploitation and verification
+
+#### 3. Exploitation
 
 #### Step 1: Write a malicious .htaccess
 
@@ -55,7 +60,7 @@ redirect permanent "/%{BASE64:%{FILE:/flag}}"
 
 #### Step 2: Upload files
 
-Upload this file through the challenge page. It is recommended to change the Content-Type to `application/octet-stream` to prevent it from being recognized as text, but the challenge usually checks only the extension.
+Upload the file through the challenge page. The original test used `application/octet-stream` as the Content-Type; whether it matters depends on the upload handler.
 
 #### Step 3: Trigger the vulnerability
 
@@ -79,7 +84,7 @@ Extract the Base64 string after `Location`:
 Decode to get Flag:
 `flag{150878f4-ec54-42ed-970b-75785a7d0d8d}`
 
-### 4. EXP script (Python)
+#### 4. EXP script (Python)
 
 ```python
 import requests
@@ -121,11 +126,17 @@ else:
 
 ## Dam-Breach
 
+### Approach
+
+CloudBeaver can connect to an in-memory DuckDB instance, and the application provides a file-upload endpoint. Inspect the extension installation and loading restrictions, upload a loadable extension, and use the loading process for code execution.
+
 Connect to DuckDB through CloudBeaver and exploit its extension upload and loading functionality.
 
-### Vulnerability analysis
+### Root cause
 
-The target opens the CloudBeaver database management interface, which includes a variety of JDBC database connections; only DuckDB supports the creation of in-memory databases.
+#### Vulnerability analysis
+
+The target exposes CloudBeaver, which offers several JDBC connections. DuckDB is the option available for creating an in-memory database.
 
 ![Dam-Breach writeup screenshot](dam-breach-image.png)
 
@@ -133,9 +144,9 @@ Therefore, attention is turned to DuckDB’s extension-loading capabilities. The
 
 > Extension installation is the process of downloading the extension binary and verifying its metadata. During installation, DuckDB stores the downloaded extension and some metadata in a local directory. From this directory DuckDB can then load the Extension whenever it needs to. This means that installation needs to happen only once.
 
-### Constructing a DuckDB extension
+#### Constructing a DuckDB extension
 
-Refer to [DuckDB 扩展模板](https://github.com/duckdb/extension-template/) to write extensions. The DuckDB version in CloudBeaver is `v1.3.2`, and you need to switch to the corresponding version when compiling.
+Refer to [DuckDB extension template](https://github.com/duckdb/extension-template/) to write extensions. The DuckDB version in CloudBeaver is `v1.3.2`, and you need to switch to the corresponding version when compiling.
 
 ```cpp
 #define DUCKDB_EXTENSION_MAIN
@@ -286,7 +297,7 @@ public:
 } // namespace duckdb
 ```
 
-### Installation and loading process
+#### Installation and loading process
 
 Observe DuckDB’s `INSTALL` and `LOAD` statements: `INSTALL` supports installing extensions from a remote HTTPS address or locally and checks the extension signature.
 
@@ -1579,9 +1590,11 @@ extern "C" {
 }
 ```
 
-### Upload extension
+### Exploitation and verification
 
-The `/api/resultset/blob/` router provides a file upload interface, but the file name is uncontrollable. DuckDB extensions can be uploaded through this interface.
+#### Upload extension
+
+The `/api/resultset/blob/` route accepts uploaded files, although their filenames cannot be chosen directly. It can be used to upload a DuckDB extension.
 
 ```java
 /*
@@ -1700,7 +1713,7 @@ public class WebSQLFileLoaderServlet extends WebServiceServletBase {
 }
 ```
 
-### Full exploit script
+#### Full exploit script
 
 Combine the above steps into an exploit script:
 
@@ -1978,9 +1991,15 @@ if __name__ == "__main__":
 
 ## Hessian-Labyrinth
 
-Focusing on Hessian blacklist, dynamic proxy and JDK internal `sun.tracing` chain.
+### Approach
 
-### Vulnerability analysis
+With common gadgets blocked, follow the call path through the supplied `CustomProxy` and JDK classes, then use an EL expression for the final execution step.
+
+The main pieces are Hessian’s blacklist, dynamic proxies, and the JDK’s internal `sun.tracing` classes.
+
+### Root cause
+
+#### Vulnerability analysis
 
 After using `JADX` to decompile the JAR package, we found that there is a Hessian deserialization entry in `ChallengeController`. This entry explicitly enables `allowNonSerializable(true)`, allowing deserialization of classes that do not inherit the `Serializable` interface. However, the underlying `hessian-lite` library is subject to a strict deserialization blacklist.
 
@@ -2151,9 +2170,9 @@ weblogic.ejb20.internal.
 weblogic.jms.common.
 ```
 
-### CustomProxy and dynamic proxy
+#### CustomProxy and dynamic proxy
 
-It is extremely difficult to bypass the blacklist directly from the front. However, with the `CustomProxy` gadget provided by the challenge and the JDK internals, we can achieve bypass. While Hessian often has difficulty successfully deserializing standard proxy classes, the configuration here allows us to take advantage of this.
+A direct blacklist bypass is difficult, but the supplied `CustomProxy` and JDK internals offer another route. Standard proxy classes can be awkward to deserialize with Hessian; the challenge’s proxy class makes this path available.
 The challenge provides a `CustomProxy` class, which inherits from `Proxy` and implements the `Comparable` interface. The key is that the `compareTo` method forwards the call to the internal `InvocationHandler`.
 
 ```java
@@ -2192,10 +2211,10 @@ public class CustomProxy extends Proxy implements Comparable<Object> {
 }
 ```
 
-### Find JDK exploit chain
+#### Find JDK exploit chain
 
-We turned to the JDK's native dependencies to dig through them, searching for dangerous methods such as reflective invocation or command execution. We discovered a powerful exploit chain in the `sun.tracing` package, mainly involving `sun.tracing.dtrace.DTraceProbe` and `sun.tracing.ProviderSkeleton`.
-There is a method named `uncheckedTrigger` in the `sun.tracing.dtrace.DTraceProbe` class. This method has a reflection execution vulnerability of any category and any public method:
+I searched the JDK classes for useful reflective calls and found a path through `sun.tracing.dtrace.DTraceProbe` and `sun.tracing.ProviderSkeleton`.
+The `uncheckedTrigger` method in `sun.tracing.dtrace.DTraceProbe` can invoke a public method reflectively through a controlled `Method` and receiver:
 
 ```java
 /*
@@ -2283,7 +2302,7 @@ class DTraceProbe extends ProbeSkeleton {
 
 ```
 
-### Use Tabby to find calling paths
+#### Use Tabby to find calling paths
 
 Using the static analysis tool **Tabby**, we limited the Source and Sink, filtered out the blacklisted classes in the query, and dug out a feasible path.
 
@@ -2730,7 +2749,9 @@ public abstract class ProviderSkeleton implements InvocationHandler, Provider {
 [任意代码执行 (RCE)]
 ```
 
-### Execute via EL expression
+### Exploitation and verification
+
+#### Execute via EL expression
 
 While we gained reflective execution capabilities, since common exploit classes like `TemplatesImpl` are on the blacklist, we needed to find alternatives. After checking, `javax.el.ELProcessor` is not in the blacklist.
 Call the JavaScript engine (Nashorn or Rhino) through EL expression, and then inject the **Godzilla in-memory web shell**.
@@ -2916,19 +2937,25 @@ Content-Type: application/x-www-form-urlencoded
 
 ## NetWatcher
 
-Read from the `jar:file:` file into application analysis, and then study the restricted deserialization chain.
+### Approach
 
-### Vulnerability analysis
+Use the unfiltered `jar:file:` protocol to read classes from the application JAR, identify the administrative deserialization entry point and dependencies, then build a chain that accounts for the JDK 17 restrictions.
+
+The file read exposes the application’s implementation before we build the restricted deserialization chain.
+
+### Root cause
+
+#### Vulnerability analysis
 
 There is an arbitrary file reading vulnerability on the homepage of the website: the `file` protocol is filtered, but the `jar` protocol is not. According to the challenge prompt, the application is located at `/app/app.jar`.
 
 ![NetWatcher writeup screenshot](netwatcher-image.png)
 
-Read the file through `jar:file:/app/app.jar!/` and determine the path of `PreviewController` in the JAR based on the error.
+Use `jar:file:/app/app.jar!/` to read the archive and infer the path to `PreviewController` from the error response.
 
 ![NetWatcher writeup screenshot](netwatcher-image-1.png)
 
-### Read files in JAR
+#### Read files in JAR
 
 Write a script to read files in a JAR:
 
@@ -3089,7 +3116,7 @@ python exp.py --url http://localhost:12338/api/preview /META-INF/maven/org.ctf/n
 python exp.py --url http://localhost:12338/api/preview /BOOT-INF/classes/application.properties
 ```
 
-### Discover the deserialization entry
+#### Discover the deserialization entry
 
 Discover the `AdminController` route according to the annotations:
 
@@ -3119,7 +3146,9 @@ There are `springboot-aop` dependencies in `pom.xml`:
         </dependency>
 ```
 
-### Construct an exploit chain
+### Exploitation and verification
+
+#### Construct an exploit chain
 
 Write a PoC that bypasses JDK 17 limitations and loads `TemplatesImpl` and the in-memory web shell:
 
@@ -3384,7 +3413,7 @@ public class SpringRequestMappingMemshell {
 }
 ```
 
-### Send the payload
+#### Send the payload
 
 Send the payload:
 

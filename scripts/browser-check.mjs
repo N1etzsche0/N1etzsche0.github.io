@@ -51,12 +51,22 @@ try {
   assert.ok((await englishHit.getAttribute('href')).includes(`${basePath}en/p/alictf-2026-writeup/`));
   await englishTab.close();
   const bilingualTab = await context.newPage();
-  for (const slug of ['alictf-2026-writeup', 'goad-active-directory-lab', 'qwb-2026-writeup', 'rctf-2025-writeup', 'suctf-2025-su-ad-su-pop', 'suctf-2026-su-lightnovel', 'hkcert-ctf-2025-writeup', 'xctf-final-2025-kingding-kinding-revenge']) {
+  const articleHeadings = () => bilingualTab.locator('.article-content :is(h2, h3)').evaluateAll(headings => headings.map(heading => {
+    const copy = heading.cloneNode(true);
+    copy.querySelector('.heading-anchor')?.remove();
+    return copy.textContent.trim();
+  }));
+  for (const [slug, sections] of Object.entries({ 'alictf-2026-writeup': 2, 'goad-active-directory-lab': 1, 'qwb-2026-writeup': 2, 'rctf-2025-writeup': 3, 'suctf-2025-su-ad-su-pop': 3, 'suctf-2026-su-lightnovel': 1, 'hkcert-ctf-2025-writeup': 4, 'xctf-final-2025-kingding-kinding-revenge': 2 })) {
     await bilingualTab.goto(new URL(`p/${slug}/`, url).href, { waitUntil: 'domcontentloaded' });
     assert.equal(await bilingualTab.locator('html').getAttribute('lang'), 'zh-CN');
+    const zhHeadings = await articleHeadings();
+    assert.equal(zhHeadings.filter(text => text === (slug === 'goad-active-directory-lab' ? '实验思路' : '解题思路')).length, sections, `${slug} should introduce each approach in Chinese.`);
     await bilingualTab.locator('.language-switch').click();
     assert.equal(new URL(bilingualTab.url()).pathname, `${basePath}en/p/${slug}/`);
     assert.equal(await bilingualTab.locator('html').getAttribute('lang'), 'en');
+    const enHeadings = await articleHeadings();
+    assert.equal(enHeadings.filter(text => text === (slug === 'goad-active-directory-lab' ? 'Lab approach' : 'Approach')).length, sections, `${slug} should introduce each approach in English.`);
+    assert.equal(await bilingualTab.locator('.translation-notice').count(), 0, 'English articles should not display a translation notice.');
     await bilingualTab.locator('.language-switch').click();
     assert.equal(new URL(bilingualTab.url()).pathname, `${basePath}p/${slug}/`);
   }

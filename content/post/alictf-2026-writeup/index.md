@@ -14,6 +14,10 @@ tocOpen: true
 
 ## Fileury
 
+### 解题思路
+
+题目用了 Fury 黑名单，常见的命令执行 Gadget 基本走不通。我先寻找未被拦截的文件写入链，再考虑怎样把写文件变成代码执行：覆盖尚未加载的 `dnsns.jar`，随后触发对应类加载。
+
 自 RCTF 一役沉寂许久，中间更是在 0CTF 被打得找不着北，未曾想今朝阿里云 CTF 竟让我寻回了用武之地。
 
 话不多说，直接看题，题目使用 Apache Fury 进行反序列化，配置如下：
@@ -26,7 +30,9 @@ Fury fury = Fury.builder()
 Object obj = fury.deserialize(Base64.getDecoder().decode(input));
 ```
 
-### 黑名单分析
+### 原理分析
+
+#### 黑名单分析
 
 Fury 通过 `fury/disallowed.txt` 维护一份类黑名单，在反序列化时会检查类名是否在黑名单中。
 
@@ -68,7 +74,7 @@ static void checkNotInDisallowedList(String clsName) {
 
 ![Fileury 题解截图 2](3.png)
 
-### 构造任意文件写入链
+#### 构造任意文件写入链
 
 就在一筹莫展之际，猛地想起老大梅子酒在 Non-RCE 题解中提到的 `StoreableCachingMap` 链子。这条链子能实现任意路径写文件，幸运地避开了黑名单的拦截！
 
@@ -192,7 +198,9 @@ PriorityQueue.readObject()
   → 写入文件 key，内容为 value
 ```
 
-### 覆盖 dnsns.jar 并触发加载
+### 利用与验证
+
+#### 覆盖 dnsns.jar 并触发加载
 
 有了写文件能力后，我尝试了计划任务、`LD_PRELOAD`、`charsets.jar` 等方式，但都没有奏效。这波折腾一度让我以为一血要拱手让人了。
 
@@ -287,9 +295,15 @@ public class ExpDNS {
 
 ## MHGA
 
+### 解题思路
+
+从可控 JNDI lookup 出发，先用 `HessianProxyFactory` 构造代理；仅返回代理还不会触发方法调用，因此再借 `ViburDBCPObjectFactory` 和 Databricks JDBC 引出第二次 JNDI lookup，最终让 `JndiLoginModule` 调用代理并触发 Hessian 反序列化。
+
 我曾经发誓这辈子不会再为 Java 流泪，但 MHGA 的 JNDI + Hessian + JDBC 组合洞还是让我哭花了妆。😭
 
-### 入口点 {#入口点}
+### 原理分析
+
+#### 入口点 {#入口点}
 
 题目提供了一个 Spring Boot 应用，核心在于 `Web.java` 提供了一个 HTTP 接口，该接口接受一个 `X-Lookup-URL` 头，并对其进行 JNDI `lookup`。
 
@@ -301,7 +315,7 @@ new InitialContext().lookup(url);
 
 这是一个典型的 JNDI 注入入口，JDK 版本为 OpenJDK 11.0.29。
 
-### Stage 1：构造 Hessian 链 {#stage-1--hessian-链构造}
+#### Stage 1：构造 Hessian 链 {#stage-1--hessian-链构造}
 
 题目名称暗示了 Hessian。检查依赖发现 `com.caucho.hessian.client.HessianProxyFactory` 实现了 `javax.naming.spi.ObjectFactory`。
 
@@ -449,7 +463,7 @@ public class ExploitGenerator {
 
 直接通过 JNDI 返回 Hessian 代理对象并不会立即触发 RCE，因为 `InitialContext.lookup` 仅仅返回对象，并不一定会调用其任意方法。
 
-### Stage 2：从 ViburDBCPObjectFactory 到 Databricks JDBC {#stage-2--viburdbcpobjectfactory到-databricks-jdbc}
+#### Stage 2：从 ViburDBCPObjectFactory 到 Databricks JDBC {#stage-2--viburdbcpobjectfactory到-databricks-jdbc}
 
 首先想到浅蓝师傅在《探索高版本 JDK 下 JNDI 漏洞的利用方法》中提到的 `LookupRef`。它可以触发二次 JNDI 请求，后续调用 `getClass()` 触发 Hessian 反序列化，但它只存在于 Tomcat 依赖中。
 
@@ -595,7 +609,9 @@ Client {
 
 ![MHGA 题解截图 3](11.png)
 
-### Stage 3：获取 FLAG {#stage-3--获取flag}
+### 利用与验证
+
+#### Stage 3：获取 FLAG {#stage-3--获取flag}
 
 修改 x1r0z 师傅的 `JNDIMap` 项目，具体改动可参考 [JNDIMap 分支](https://github.com/N1etzsche0/JNDIMap)。
 

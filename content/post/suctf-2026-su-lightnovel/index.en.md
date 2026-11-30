@@ -7,17 +7,28 @@ tags: ["SUCTF", "Traffic Analysis", "Active Directory", "Kerberos", "TimeRoast"]
 categories: ["CTF"]
 description: "Recovering hidden data from NTLM, Kerberos, and scheduled-task traffic."
 tocOpen: true
-machineTranslated: true
 ---
 
 
 Special thanks to @0raN9e for ghostwriting this solution.
 
-The challenge traffic is available in [SUCTF 2026 题目附件](https://github.com/team-su/SUCTF-2026/tree/main/misc/SU_LightNovel/attachments). The following commands use the file name `suctf-ad.pcapng`; the downloaded `suctf-ad-final-fix.pcapng` can be copied or renamed to this name.
+The challenge traffic is available in [SUCTF 2026 challenge files](https://github.com/team-su/SUCTF-2026/tree/main/misc/SU_LightNovel/attachments). The following commands use the file name `suctf-ad.pcapng`; the downloaded `suctf-ad-final-fix.pcapng` can be copied or renamed to this name.
 
 This may be my last dance with Active Directory traffic challenges. Writing this SUCTF challenge brought back memories of the night I struggled with a WMCTF domain traffic challenge.
 
 ![SU_LightNovel analysis screenshot 1](figure-01.jpeg)
+
+## Approach
+
+The clues are spread across domain authentication and remote-execution traffic. First recover the NTLMv2 password and extract `hint.zip`; then decrypt Kerberos and scheduled-task traffic to recover the certificate and administrator session material. Finally, analyze the TimeRoast data and decrypt the last file.
+
+## Analysis
+
+An NTLMv2 response can be used to test password candidates offline. The recovered password enables construction of the relevant keys for inspecting protected traffic. Later scheduled tasks carry encoded data in their Description fields, while Kerberos sessions and a certificate lead to the administrator identity. DCE/RPC fragments must be reassembled completely or the subsequent decryption fails.
+
+## Walkthrough and verification
+
+The following sections follow the packet frames and recovered artifacts in order, including the commands, outputs, and dead ends.
 
 ## NTLMv2 authentication and password recovery
 

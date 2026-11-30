@@ -15,15 +15,19 @@ HKCERT CTF 2025 线上初赛于香港时间 2025 年 12 月 19 日 16:00 至 21 
 
 ## BabyUpload
 
+### 解题思路
+
 通过上传 `.htaccess` 利用 Apache 表达式读取文件，并从重定向响应中取得结果。
 
-### 1. 资讯收集与测试
+#### 1. 资讯收集与测试
 
 打开题目，发现是一个文件上传页面，标题为 “P-Phobia Upload”（P 恐惧症）。尝试上传 `shell.php` 时，文件被拦截；上传 `test.txt` 或图片则可以成功，并返回上传路径，例如 `/uploads/test.txt`。
 
 推测题目过滤了 php 后缀，且环境为 Apache 服务器。尝试上传 `.htaccess` 文件，发现上传成功。
 
-### 2. 漏洞分析
+### 原理分析
+
+#### 2. 漏洞分析
 
 既然可以上传 `.htaccess`，我们可以控制 Apache 对该目录下文件的处理方式。
 通常有几种思路：
@@ -43,7 +47,9 @@ redirect permanent "/%{BASE64:%{FILE:/flag}}"
 - `%{FILE:/flag}`：读取文件系统中的 `/flag` 内容。
 - `%{BASE64:...}`：将读取到的内容进行 Base64 编码，防止换行符或特殊字符破坏 HTTP Header 结构。
 
-### 3. 解题步骤
+### 利用与验证
+
+#### 3. 解题步骤
 
 #### 第一步：编写恶意的 .htaccess
 
@@ -79,7 +85,7 @@ Location: http://localhost:12223/ZmxhZ3sxNTA4NzhmNC1lYzU0LTQyZWQtOTcwYi03NTc4NWE
 解码得到 Flag：
 `flag{150878f4-ec54-42ed-970b-75785a7d0d8d}`
 
-### 4. EXP 脚本 (Python)
+#### 4. EXP 脚本 (Python)
 
 ```python
 import requests
@@ -121,9 +127,15 @@ else:
 
 ## Dam-Breach
 
+### 解题思路
+
+CloudBeaver 可以连接内存 DuckDB，且接口提供文件上传。先确认扩展安装与加载的限制，再把可加载的扩展送到目标，利用扩展加载过程执行代码。
+
 从 CloudBeaver 连接 DuckDB，结合扩展上传与加载分析完整利用过程。
 
-### 漏洞分析
+### 原理分析
+
+#### 漏洞分析
 
 目标开放了 CloudBeaver 数据库管理界面，其中包含多种 JDBC 数据库连接；只有 DuckDB 支持创建内存数据库。
 
@@ -133,7 +145,7 @@ else:
 
 > Extension installation is the process of downloading the extension binary and verifying its metadata. During installation, DuckDB stores the downloaded extension and some metadata in a local directory. From this directory DuckDB can then load the Extension whenever it needs to. This means that installation needs to happen only once.
 
-### 构造 DuckDB 扩展
+#### 构造 DuckDB 扩展
 
 参考 [DuckDB 扩展模板](https://github.com/duckdb/extension-template/)编写扩展。CloudBeaver 中的 DuckDB 版本为 `v1.3.2`，编译时需要切换到对应版本。
 
@@ -286,7 +298,7 @@ public:
 } // namespace duckdb
 ```
 
-### 安装与加载流程
+#### 安装与加载流程
 
 观察 DuckDB 的 `INSTALL` 和 `LOAD` 语句：`INSTALL` 支持从远端 HTTPS 地址或本地安装扩展，并会检查扩展签名。
 
@@ -1579,7 +1591,9 @@ extern "C" {
 }
 ```
 
-### 上传扩展
+### 利用与验证
+
+#### 上传扩展
 
 `/api/resultset/blob/` 路由提供文件上传接口，但文件名不可控。可以通过该接口上传 DuckDB 扩展。
 
@@ -1700,7 +1714,7 @@ public class WebSQLFileLoaderServlet extends WebServiceServletBase {
 }
 ```
 
-### 完整利用脚本
+#### 完整利用脚本
 
 将上述步骤组合为利用脚本：
 
@@ -1978,9 +1992,15 @@ if __name__ == "__main__":
 
 ## Hessian-Labyrinth
 
+### 解题思路
+
+常见 Gadget 被黑名单拦住后，从题目提供的 `CustomProxy` 和 JDK 自带类继续寻找调用路径，最后用 EL 表达式衔接执行。
+
 围绕 Hessian 黑名单、动态代理与 JDK 内部 `sun.tracing` 链展开。
 
-### 漏洞分析
+### 原理分析
+
+#### 漏洞分析
 
 使用 `JADX` 反编译 JAR 包后，我们发现 `ChallengeController` 中存在一个 Hessian 反序列化入口。该入口显式开启了 `allowNonSerializable(true)`，允许反序列化未继承 `Serializable` 接口的类别。然而，底层依赖的 `hessian-lite` 库存在一个严格的反序列化黑名单。
 
@@ -2151,7 +2171,7 @@ weblogic.ejb20.internal.
 weblogic.jms.common.
 ```
 
-### CustomProxy 与动态代理
+#### CustomProxy 与动态代理
 
 从正面直接绕过黑名单的难度极大。但是，配合题目提供的 Gadget 类别 `CustomProxy` 以及 JDK 内部的机制，我们可以实现绕过。虽然 Hessian 通常难以成功反序列化标准代理类，但此处的配置允许我们利用这一点。
 题目提供了一个 `CustomProxy` 类别，它继承自 `Proxy` 并实现了 `Comparable` 接口。其关键在于 `compareTo` 方法会将调用转发给内部的 `InvocationHandler`。
@@ -2192,7 +2212,7 @@ public class CustomProxy extends Proxy implements Comparable<Object> {
 }
 ```
 
-### 寻找 JDK 利用链
+#### 寻找 JDK 利用链
 
 我们转向 JDK 的原生依赖进行挖掘，搜索反射调用或命令执行等危险方法。我们在 `sun.tracing` 包中发现了一个强大的利用链，主要涉及 `sun.tracing.dtrace.DTraceProbe` 和 `sun.tracing.ProviderSkeleton`。
 `sun.tracing.dtrace.DTraceProbe` 类别中有一个名为 `uncheckedTrigger` 的方法。该方法存在任意类别、任意公开方法的反射执行漏洞：
@@ -2283,7 +2303,7 @@ class DTraceProbe extends ProbeSkeleton {
 
 ```
 
-### 使用 Tabby 查找调用路径
+#### 使用 Tabby 查找调用路径
 
 利用静态分析工具 **Tabby**，我们限定 Source 和 Sink，并在查询中过滤掉黑名单中的类别，挖掘出了一条可行路径。
 
@@ -2730,7 +2750,9 @@ public abstract class ProviderSkeleton implements InvocationHandler, Provider {
 [任意代码执行 (RCE)]
 ```
 
-### 通过 EL 表达式执行
+### 利用与验证
+
+#### 通过 EL 表达式执行
 
 虽然我们获得了反射执行能力，但由于 `TemplatesImpl` 等常见利用类别在黑名单中，我们需要寻找替代方案。经检查，`javax.el.ELProcessor` 并不在黑名单中。
 通过 EL 表达式调用 JavaScript 引擎（Nashorn 或 Rhino），进而注入 **Godzilla（哥斯拉）内存马**。
@@ -2916,9 +2938,15 @@ Content-Type: application/x-www-form-urlencoded
 
 ## NetWatcher
 
+### 解题思路
+
+先用未过滤的 `jar:file:` 读取应用 JAR 中的类，确认后台反序列化入口和依赖；再结合 JDK 17 的限制构造后续利用链。
+
 从 `jar:file:` 文件读取进入应用分析，再研究受限反序列化链。
 
-### 漏洞分析
+### 原理分析
+
+#### 漏洞分析
 
 网站首页存在任意文件读取漏洞：`file` 协议被过滤，但 `jar` 协议没有。根据题目提示，应用位于 `/app/app.jar`。
 
@@ -2928,7 +2956,7 @@ Content-Type: application/x-www-form-urlencoded
 
 ![NetWatcher 题解截图](netwatcher-image-1.png)
 
-### 读取 JAR 中的文件
+#### 读取 JAR 中的文件
 
 编写脚本读取 JAR 中的文件：
 
@@ -3089,7 +3117,7 @@ python exp.py --url http://localhost:12338/api/preview /META-INF/maven/org.ctf/n
 python exp.py --url http://localhost:12338/api/preview /BOOT-INF/classes/application.properties
 ```
 
-### 发现反序列化入口
+#### 发现反序列化入口
 
 根据注解发现 `AdminController` 路由：
 
@@ -3119,7 +3147,9 @@ python exp.py --url http://localhost:12338/api/preview /BOOT-INF/classes/org/ctf
         </dependency>
 ```
 
-### 构造利用链
+### 利用与验证
+
+#### 构造利用链
 
 编写 PoC，绕过 JDK 17 的限制并加载 `TemplatesImpl` 和内存马：
 
@@ -3384,7 +3414,7 @@ public class SpringRequestMappingMemshell {
 }
 ```
 
-### 发送 Payload
+#### 发送 Payload
 
 发送 Payload：
 

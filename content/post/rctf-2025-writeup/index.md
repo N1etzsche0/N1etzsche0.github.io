@@ -14,6 +14,14 @@ tocOpen: true
 
 ## RootKB
 
+### 解题思路
+
+先对比不同版本的改动，找到可以覆盖的 `sandbox.so`；当应用随后以 `LD_PRELOAD` 加载这个库时，就能把文件写入转成代码执行。
+
+### 原理分析
+
+`LD_PRELOAD` 指向的共享库会在目标进程启动时参与动态链接。如果应用让攻击者覆盖该库，又在后续进程中加载它，就把原本的防护组件变成了执行入口。
+
 看到解题情况时有些惊讶：最新版本已有 7～8 解，低版本却是 0 解。
 
 ![RootKB 题解截图 1](1.png)
@@ -26,7 +34,9 @@ tocOpen: true
 
 ![RootKB 题解截图 3](3.png)
 
-### 利用脚本
+### 利用与验证
+
+#### 利用脚本
 
 ```python
 #!/usr/bin/env python3
@@ -421,11 +431,23 @@ void _revshell_init(void) {
 
 ## RootKB--
 
+### 解题思路
+
+这一版没有沿用上一题的 `LD_PRELOAD` 路线。我从工具调试接口进入，尝试向 Redis 中的 token 缓存写入 pickle 数据，等应用读取该缓存时触发反序列化。
+
+### 原理分析
+
+利用链的关键不是单独写入 Redis 就会执行代码，而是后续应用把可控缓存值当成可信 pickle 反序列化。脚本需要能够登录、访问调试接口并连接目标 Redis；是否触发还取决于应用是否读取对应 token。
+
 Python 沙箱绕过我还不熟悉，不过可以利用 Redis 触发 pickle 反序列化。下面是利用脚本。
 
 ![RootKB-- 题解截图 1](5.png)
 
-### 利用脚本
+### 利用与验证
+
+下面是当时整理的脚本。运行前需要根据环境配置目标、登录信息和 Redis；`PickleRCE.__reduce__` 中的反连地址是单独写死的，修改 `command_to_execute` 并不会改变该载荷。原记录没有保留这一步的独立成功回显，是否执行需要结合实际连接或目标输出确认。
+
+#### 利用脚本
 
 ```python
 #!/usr/bin/env python3
@@ -666,6 +688,10 @@ if __name__ == "__main__":
 
 ## maybe_easy
 
+### 解题思路
+
+先从白名单寻找可反序列化的入口，再利用 `Maybe` 的比较方法把调用引到 Spring 的 `InvocationHandler`，最终借 JNDI 接上后续链。
+
 这是一道经典的 Java 反序列化题，可以先复习 [SU18 师傅的文章](https://su18.org/post/hessian/)。
 
 ```java
@@ -678,7 +704,9 @@ static {
 }
 ```
 
-### 白名单与利用链分析
+### 原理分析
+
+#### 白名单与利用链分析
 
 观察白名单发现，它与 `Spring AOP` 和 `Spring Context & AOP` 两条链子关系很大，最终利用方向很可能是 JNDI。
 
@@ -746,7 +774,9 @@ public class Maybe extends Proxy implements Comparable<Object>, Serializable {
 
 ![maybe_easy 题解截图 11](16.png)
 
-### 利用脚本
+### 利用与验证
+
+#### 利用脚本
 
 PoC 如下：使用 java-chains 通过 JNDI 二次反序列化注入内存马。
 
