@@ -68,4 +68,4 @@ assert.ok(gzipSync(css).length < 20_000, 'CSS exceeded the 20 kB gzip budget.');
 assert.ok(gzipSync(home).length < 12_000, 'Homepage exceeded the 12 kB gzip budget.');
 assert.ok(!css.toString().includes('url(/fonts/'), 'Fonts must resolve beneath the site base path.');
 console.log(`Checked ${htmlFiles.length} HTML pages: local links, assets, metadata, search index and 404 passed.`);
-console.log(`Homepage ${gzipSync(home).length} B gzip; CSS ${gzipSync(css).length} B gzip; no external runtime assets.`);
+console.log(`Homepage ${gzipSync(home).length} B gzip; CSS ${gzipSync(css).length} B gzip; homepage has no external runtime assets.`);

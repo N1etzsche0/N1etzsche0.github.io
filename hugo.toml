@@ -87,6 +87,12 @@ disableHugoGeneratorInject = true
   status = "技术、阅读，以及值得记录的事。"
   staleDays = 180
 
+  [params.comments]
+    repo = "N1etzsche0/N1etzsche0.github.io"
+    repoID = "R_kgDOVQiMRw"
+    category = "Announcements"
+    categoryID = "DIC_kwDOVQiMR84DMXzv"
+
   [params.author]
     name = "疏狂"
     url = "about/"

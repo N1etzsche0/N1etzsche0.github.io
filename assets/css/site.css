@@ -86,6 +86,24 @@ body.search-open { overflow: hidden; }
 .post-footer__nav a { flex: 1; min-width: 0; padding: 18px 20px; border: 1px solid var(--divider); border-radius: 10px; overflow-wrap: anywhere; }
 .post-footer__nav a:hover { background: var(--hover-lift); }
 .post-footer__nav small { display: block; margin-bottom: 6px; }
+
+/* Comments use the same reading column and palette as the article. */
+.comments { margin-top: 56px; padding-top: 30px; border-top: 1px solid var(--divider); }
+.comments__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+.comments__title { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--text); font-size: 1.25rem; font-weight: 600; line-height: 1.5; }
+.comments__title svg { width: 22px; height: 22px; color: var(--link); flex: none; }
+.comments__description { margin: 8px 0 0; color: var(--meta); font-size: 0.9rem; line-height: 1.7; }
+.comments__github { flex: none; padding: 6px 0; color: var(--link); font-size: 0.875rem; line-height: 1.5; text-decoration: none; }
+.comments__github:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+.comments .giscus, .comments .giscus-frame { width: 100%; }
+.comments__error { margin: 16px 0 0; color: var(--meta); font-size: 0.9rem; }
+@media (max-width: 600px) {
+  .comments { margin-top: 42px; padding-top: 24px; }
+  .comments__header { flex-wrap: wrap; gap: 8px 20px; }
+}
+@media (max-width: 768px) {
+  .comments-in-view :is(.read__toc-btn, .to-top) { visibility: hidden; pointer-events: none; }
+}
 .reading-progress { position: fixed; top: 70px; left: 0; right: 0; z-index: 1001; height: 2px; pointer-events: none; }
 .reading-progress span { display: block; width: 100%; height: 100%; background: var(--link); transform: scaleX(0); transform-origin: left; }
 .read__toc { width: 260px; background: var(--bg); box-shadow: none; }

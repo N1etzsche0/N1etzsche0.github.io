@@ -60,6 +60,8 @@ description: "文章摘要"
 
 文章页自动显示阅读进度、段落标题定位链接，以及带语言提示的代码复制工具栏，无需修改 Markdown。`assets/js/article.js`、`code-copy.js` 与 `toc.js` 分别管理这些功能；目录在手机和平板上以浮层打开，支持键盘操作、点击遮罩关闭及选中章节后返回正文，桌面端保留目录与正文并排阅读。
 
+文章底部的评论区使用 [giscus](https://giscus.app/) 和本仓库的 GitHub Discussions。读者使用 GitHub 登录后评论，评论公开保存在仓库的 Discussions 中，可在 GitHub 管理；首页和普通页面不加载评论组件。组件在读者接近评论区时加载，并跟随网站的明暗主题。中英文文章按相同的 `slug` 共用评论，更改 `slug` 会改变对应的讨论；加密文章不会显示评论区，也可以在单篇文章的 front matter 中设置 `comments: false` 关闭评论。仓库和讨论分类配置位于 `hugo.toml` 的 `[params.comments]`。
+
 ## GitHub Pages 发布
 
 博客正式地址为 <https://shukuang.fyi/>，源码与发布仓库仍为 `N1etzsche0.github.io`。GitHub 免费方案下使用公开仓库即可，不需要购买服务器。

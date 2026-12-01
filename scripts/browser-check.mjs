@@ -17,6 +17,25 @@ let browser;
 try {
   browser = await chromium.launch({ executablePath, headless: true, args: ['--no-sandbox'] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: 'light' });
+  // Keep browser checks deterministic while exercising the real integration
+  // code, including lazy loading and theme messages sent to the iframe.
+  await context.route('https://giscus.app/**', async route => {
+    const requested = new URL(route.request().url());
+    if (requested.pathname === '/client.js') {
+      return route.fulfill({ contentType: 'application/javascript', headers: { 'access-control-allow-origin': '*' }, body: `
+        const frame = document.createElement('iframe');
+        frame.className = 'giscus-frame';
+        frame.title = 'Comments';
+        frame.src = 'https://giscus.app/test-widget';
+        document.querySelector('.giscus').appendChild(frame);
+      ` });
+    }
+    return route.fulfill({ contentType: 'text/html', body: `<!doctype html><body>
+      <script>addEventListener('message', event => {
+        const theme = event.data?.giscus?.setConfig?.theme;
+        if (theme) document.body.dataset.theme = theme;
+      });</script></body>` });
+  });
   const page = await context.newPage();
   const errors = [];
   const requests = [];
@@ -24,6 +43,7 @@ try {
   page.on('request', request => requests.push(request.url()));
   page.on('response', response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
   await page.goto(url, { waitUntil: 'networkidle' });
+  assert.equal(await page.locator('#comments').count(), 0, 'The homepage should not load article comments.');
   const checkPalette = async theme => {
     const actual = await page.evaluate(keys => Object.fromEntries(keys.map(key => [key, getComputedStyle(document.documentElement).getPropertyValue(key).trim()])), Object.keys(palettes[theme]));
     assert.deepEqual(actual, palettes[theme], `The original Flavor ${theme} palette must be preserved.`);
@@ -72,18 +92,63 @@ try {
     assert.equal(await bilingualTab.locator('html').getAttribute('lang'), 'zh-CN');
     const zhHeadings = await articleHeadings();
     assert.equal(zhHeadings.filter(text => text === (slug === 'goad-active-directory-lab' ? '实验思路' : '解题思路')).length, sections, `${slug} should introduce each approach in Chinese.`);
+    assert.equal(await bilingualTab.locator('#comments').getAttribute('data-term'), `/p/${slug}/`);
+    assert.equal(await bilingualTab.locator('#comments').getAttribute('data-lang'), 'zh-CN');
     if (slug === 'qwb-2026-writeup') await checkQwbAdditions();
     await bilingualTab.locator('.language-switch').click();
     assert.equal(new URL(bilingualTab.url()).pathname, `${basePath}en/p/${slug}/`);
     assert.equal(await bilingualTab.locator('html').getAttribute('lang'), 'en');
     const enHeadings = await articleHeadings();
     assert.equal(enHeadings.filter(text => text === (slug === 'goad-active-directory-lab' ? 'Lab approach' : 'Approach')).length, sections, `${slug} should introduce each approach in English.`);
+    assert.equal(await bilingualTab.locator('#comments').getAttribute('data-term'), `/p/${slug}/`, 'Translations must share one discussion.');
+    assert.equal(await bilingualTab.locator('#comments').getAttribute('data-lang'), 'en');
     if (slug === 'qwb-2026-writeup') await checkQwbAdditions();
     assert.equal(await bilingualTab.locator('.translation-notice').count(), 0, 'English articles should not display a translation notice.');
     await bilingualTab.locator('.language-switch').click();
     assert.equal(new URL(bilingualTab.url()).pathname, `${basePath}p/${slug}/`);
   }
   await bilingualTab.close();
+  const commentTab = await context.newPage();
+  await commentTab.goto(new URL('p/qwb-2026-writeup/', url).href, { waitUntil: 'networkidle' });
+  assert.equal(await commentTab.locator('script[src="https://giscus.app/client.js"]').count(), 0, 'Comments should load only near the article bottom.');
+  await commentTab.locator('#comments').scrollIntoViewIfNeeded();
+  const commentScript = commentTab.locator('script[src="https://giscus.app/client.js"]');
+  await commentScript.waitFor({ state: 'attached' });
+  assert.equal(await commentScript.getAttribute('data-repo'), 'N1etzsche0/N1etzsche0.github.io');
+  assert.equal(await commentScript.getAttribute('data-mapping'), 'specific');
+  assert.equal(await commentScript.getAttribute('data-term'), '/p/qwb-2026-writeup/');
+  assert.equal(await commentScript.getAttribute('data-strict'), '1');
+  assert.equal(await commentScript.getAttribute('data-theme'), 'light');
+  const commentFrame = commentTab.frameLocator('.giscus-frame').locator('body');
+  await commentTab.locator('#theme-toggle').click();
+  await commentFrame.waitFor({ state: 'attached' });
+  await commentTab.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+  await commentTab.frame({ url: 'https://giscus.app/test-widget' }).waitForFunction(() => document.body.dataset.theme === 'dark_dimmed');
+  assert.equal(await commentFrame.getAttribute('data-theme'), 'dark_dimmed', 'Comments should follow the site theme.');
+  await commentTab.setViewportSize({ width: 390, height: 844 });
+  await commentTab.locator('#comments').scrollIntoViewIfNeeded();
+  assert.ok(await commentTab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Comments must fit on mobile.');
+  await commentTab.waitForFunction(() => document.body.classList.contains('comments-in-view'));
+  assert.equal(await commentTab.locator('#to-top').evaluate(element => getComputedStyle(element).visibility), 'hidden', 'Floating buttons must not cover the mobile comment editor.');
+  assert.equal(await commentTab.locator('#toc-btn').evaluate(element => getComputedStyle(element).visibility), 'hidden');
+  await commentTab.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  await commentTab.waitForFunction(() => !document.body.classList.contains('comments-in-view'));
+  assert.equal(await commentTab.locator('#toc-btn').evaluate(element => getComputedStyle(element).visibility), 'visible', 'Directory control should return after leaving the comments.');
+  await commentTab.goto(new URL('en/p/qwb-2026-writeup/', url).href, { waitUntil: 'domcontentloaded' });
+  await commentTab.locator('#comments').scrollIntoViewIfNeeded();
+  await commentScript.waitFor({ state: 'attached' });
+  assert.equal(await commentScript.getAttribute('data-term'), '/p/qwb-2026-writeup/');
+  assert.equal(await commentScript.getAttribute('data-lang'), 'en');
+  await commentTab.goto(new URL('p/qwb-2026-writeup/?giscus=callback', url).href, { waitUntil: 'domcontentloaded' });
+  await commentScript.waitFor({ state: 'attached' });
+  await commentTab.close();
+  const offlineComments = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await offlineComments.route('https://giscus.app/client.js', route => route.abort());
+  const offlineTab = await offlineComments.newPage();
+  await offlineTab.goto(new URL('p/qwb-2026-writeup/', url).href, { waitUntil: 'domcontentloaded' });
+  await offlineTab.locator('#comments').scrollIntoViewIfNeeded();
+  await offlineTab.locator('.comments__error').waitFor({ state: 'visible' });
+  await offlineComments.close();
   assert.ok(!requests.some(request => request.includes('/pagefind/')), 'Search index loaded before search was opened.');
   assert.ok(requests.every(request => new URL(request).origin === new URL(url).origin), 'Unexpected external runtime dependency.');
   const homeAvatar = await page.locator('.hero__avatar').getAttribute('src');
@@ -94,6 +159,7 @@ try {
   assert.equal(await page.locator('link[rel="icon"][sizes="32x32"]').count(), 1);
   const aboutTab = await context.newPage();
   await aboutTab.goto(new URL('about/', url).href, { waitUntil: 'networkidle' });
+  assert.equal(await aboutTab.locator('#comments').count(), 0, 'Non-article pages should not display comments.');
   const aboutAvatar = await aboutTab.locator('.about-profile__avatar').getAttribute('src');
   const aboutBytes = await (await page.request.get(new URL(aboutAvatar, url).href)).body();
   assert.deepEqual(Buffer.from(embeddedAvatar, 'base64'), aboutBytes, 'Home and about must use the same avatar.');
@@ -337,7 +403,7 @@ try {
     assert.equal(await page.locator('#toc-aside').getAttribute('aria-hidden'), 'true');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
-  console.log(`Browser checks passed at ${basePath}: original palettes, lazy search, keyboard focus, theme across tabs, blocked storage, mobile menus, clipboard success/denial, article links/progress, responsive directory, all pages and 404.`);
+  console.log(`Browser checks passed at ${basePath}: bilingual comments and theme, lazy search, keyboard focus, mobile layout, code copy, responsive directory, all pages and 404.`);
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));

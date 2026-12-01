@@ -72,6 +72,11 @@
         {{ else }}<span></span>{{ end }}
       </nav>
     </footer>
+    {{- $commentsEnabled := true -}}
+    {{- if isset .Params "comments" -}}{{- $commentsEnabled = .Params.comments -}}{{- end -}}
+    {{- if and (eq .Section "post") (not $encrypted) $commentsEnabled .Site.Params.comments.repo -}}
+      {{ partial "comments.html" . }}
+    {{- end }}
   </article>
   </div>
 </div>

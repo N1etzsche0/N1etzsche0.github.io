@@ -1,0 +1,25 @@
+{{- $slug := .Params.slug -}}
+{{- if not $slug -}}
+  {{- $slug = strings.TrimSuffix "/" (strings.TrimPrefix "post/" .File.Dir) -}}
+  {{- if not $slug -}}{{- $slug = .File.TranslationBaseName -}}{{- end -}}
+{{- end -}}
+{{- $english := eq .Language.Lang "en" -}}
+{{- $settings := .Site.Params.comments -}}
+<section class="comments" id="comments" aria-labelledby="comments-title"
+  data-repo="{{ $settings.repo }}" data-repo-id="{{ $settings.repoID }}"
+  data-category="{{ $settings.category }}" data-category-id="{{ $settings.categoryID }}"
+  data-term="{{ printf "/p/%s/" $slug }}" data-lang="{{ if $english }}en{{ else }}zh-CN{{ end }}">
+  <div class="comments__header">
+    <div>
+      <h2 class="comments__title" id="comments-title">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H5l1.7-3.4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 11.5h8M8 15h5"/></svg>
+        {{ if $english }}Comments{{ else }}评论{{ end }}
+      </h2>
+      <p class="comments__description">{{ if $english }}Sign in with GitHub to join the conversation. Both language versions share the same comments.{{ else }}使用 GitHub 登录后参与讨论，中英文版本共用评论。{{ end }}</p>
+    </div>
+    <a class="comments__github" href="https://github.com/{{ $settings.repo }}/discussions/categories/{{ $settings.category | urlize }}" target="_blank" rel="noopener noreferrer">{{ if $english }}View on GitHub{{ else }}在 GitHub 查看{{ end }} <span aria-hidden="true">↗</span></a>
+  </div>
+  <div class="giscus"></div>
+  <p class="comments__error" role="status" hidden>{{ if $english }}Comments could not be loaded. Please use the GitHub link above.{{ else }}评论加载失败，请通过上方 GitHub 链接查看。{{ end }}</p>
+  <noscript><p class="comments__error">{{ if $english }}Enable JavaScript to view comments, or use the GitHub link above.{{ else }}请启用 JavaScript，或通过上方 GitHub 链接查看评论。{{ end }}</p></noscript>
+</section>
