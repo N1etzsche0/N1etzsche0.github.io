@@ -68,8 +68,8 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v5
         with:
-          # Allow for slow Pages file synchronization before canceling deployment.
-          timeout: 1800000
+          # Pages caps the deployment wait at ten minutes.
+          timeout: 600000
 
   image-health:
     # Network checks are separate from publishing; a transient CDN outage must
