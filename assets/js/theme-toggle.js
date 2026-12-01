@@ -1,5 +1,6 @@
 (() => {
   const toggle = document.getElementById('theme-toggle');
+  const english = document.documentElement.lang.toLowerCase().startsWith('en');
   const key = 'flavor-theme-override';
   const media = matchMedia('(prefers-color-scheme: dark)');
   let preference;
@@ -7,7 +8,7 @@
 
   function applyTheme(theme) {
     document.documentElement.dataset.theme = theme;
-    toggle?.setAttribute('aria-label', theme === 'dark' ? '切换至浅色模式' : '切换至深色模式');
+    toggle?.setAttribute('aria-label', english ? (theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode') : (theme === 'dark' ? '切换至浅色模式' : '切换至深色模式'));
     toggle?.setAttribute('aria-pressed', String(theme === 'dark'));
   }
   applyTheme(document.documentElement.dataset.theme || (media.matches ? 'dark' : 'light'));
@@ -27,7 +28,7 @@
   function setMenu(open) {
     links?.classList.toggle('is-open', open);
     hamburger?.setAttribute('aria-expanded', String(open));
-    hamburger?.setAttribute('aria-label', open ? '关闭导航菜单' : '打开导航菜单');
+    hamburger?.setAttribute('aria-label', english ? (open ? 'Close navigation menu' : 'Open navigation menu') : (open ? '关闭导航菜单' : '打开导航菜单'));
   }
   hamburger?.addEventListener('click', () => setMenu(hamburger.getAttribute('aria-expanded') !== 'true'));
   links?.addEventListener('click', event => { if (event.target.closest('a')) setMenu(false); });

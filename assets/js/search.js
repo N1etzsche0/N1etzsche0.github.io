@@ -8,12 +8,17 @@
   const template = id => document.getElementById(`search-tpl-${id}`)?.innerHTML || '';
   const base = new URL(document.documentElement.dataset.baseUrl || '/', location.origin);
   let loader;
+  let importAttempts = 0;
   let sequence = 0;
   let previousFocus;
+  let background = [];
   const visible = () => overlay.classList.contains('is-visible');
 
   function loadPagefind() {
-    loader ??= import(new URL('pagefind/pagefind.js', base).href)
+    const moduleUrl = new URL('pagefind/pagefind.js', base);
+    // Browsers cache failed module imports for the lifetime of the page.
+    if (importAttempts) moduleUrl.searchParams.set('retry', String(importAttempts));
+    loader ??= import(moduleUrl.href)
       .then(async pagefind => {
         await pagefind.options({ baseUrl: base.pathname, ranking: { metaWeights: { search_terms: 5 } } });
         await pagefind.init();
@@ -21,6 +26,7 @@
       })
       .catch(error => {
         loader = null;
+        importAttempts++;
         if (visible()) results.innerHTML = template('unavailable');
         throw error;
       });
@@ -28,7 +34,12 @@
   }
 
   function open() {
+    if (visible()) return;
     previousFocus = document.activeElement;
+    background = [...document.body.children]
+      .filter(element => element !== overlay && !['SCRIPT', 'TEMPLATE'].includes(element.tagName))
+      .map(element => [element, element.inert]);
+    for (const [element] of background) element.inert = true;
     overlay.inert = false;
     overlay.classList.add('is-visible');
     document.body.classList.add('search-open');
@@ -40,15 +51,18 @@
   }
 
   function close() {
+    if (!visible()) return;
     sequence++;
     overlay.classList.remove('is-visible');
     document.body.classList.remove('search-open');
     button.setAttribute('aria-expanded', 'false');
     input.value = '';
     results.innerHTML = template('empty');
-    previousFocus?.focus();
     overlay.inert = true;
     overlay.setAttribute('aria-hidden', 'true');
+    for (const [element, inert] of background) element.inert = inert;
+    background = [];
+    previousFocus?.focus();
   }
 
   button.addEventListener('click', open);
@@ -113,9 +127,12 @@
     const query = input.value.trim();
     if (!query) { results.innerHTML = template('empty'); return; }
     results.innerHTML = template('loading');
+    let pagefind;
     try {
-      const pagefind = await loadPagefind();
-      const search = await pagefind.debouncedSearch(query, {}, 200);
+      await new Promise(resolve => setTimeout(resolve, 200));
+      if (current !== sequence || !visible()) return;
+      pagefind = await loadPagefind();
+      const search = await pagefind.search(query);
       if (!search || current !== sequence || !visible()) return;
       const hits = await Promise.all(search.results.slice(0, 30).map(result => result.data()));
       // Prefer a direct match in an article's tags or aliases over an incidental mention.
@@ -123,6 +140,22 @@
       const directMatch = item => (item.meta.search_terms || '').toLocaleLowerCase().split(/\s+/).includes(normalized) ? 1 : 0;
       hits.sort((left, right) => directMatch(right) - directMatch(left));
       if (current === sequence && visible()) render(hits.slice(0, 10));
-    } catch { /* The loader renders a localized unavailable message. */ }
+    } catch {
+      // The loader can succeed even when an index or fragment fails later.
+      if (current !== sequence || !visible()) return;
+      results.innerHTML = template('unavailable');
+      if (pagefind) {
+        // A failed index can stay cached in Pagefind's worker. Recreate it so
+        // that entering a new query can recover from a temporary outage.
+        loader = pagefind.destroy().then(() => {
+          loader = null;
+          return loadPagefind();
+        }).catch(error => {
+          loader = null;
+          throw error;
+        });
+        void loader.catch(() => {});
+      }
+    }
   });
 })();

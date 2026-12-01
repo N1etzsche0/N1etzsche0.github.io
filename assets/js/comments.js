@@ -3,9 +3,19 @@
   if (!section) return;
 
   const origin = 'https://giscus.app';
+  const language = document.querySelector('.language-switch');
+  if (language && section.dataset.term && new URL(language.href).pathname.endsWith(section.dataset.term)) {
+    const target = new URL(language.href);
+    language.addEventListener('click', () => {
+      const bounds = section.getBoundingClientRect();
+      target.hash = bounds.top < innerHeight && bounds.bottom > 70 ? 'comments' : '';
+      language.href = target.href;
+    });
+  }
   const currentTheme = () => document.documentElement.dataset.theme === 'dark' ? 'dark_dimmed' : 'light';
   const syncTheme = () => {
     const frame = section.querySelector('iframe.giscus-frame');
+    if (frame) frame.title = section.dataset.lang === 'en' ? 'Comments' : '评论';
     frame?.contentWindow?.postMessage({ giscus: { setConfig: { theme: currentTheme() } } }, origin);
   };
 

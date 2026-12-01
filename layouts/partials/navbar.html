@@ -1,4 +1,4 @@
-<nav class="navbar" id="navbar" aria-label="主导航">
+<nav class="navbar" id="navbar" aria-label="{{ if eq .Language.Lang "en" }}Main navigation{{ else }}主导航{{ end }}">
   <div class="navbar__inner">
     <a class="navbar__brand" href="{{ .Site.Home.RelPermalink }}">
       <span>{{ .Site.Title }}</span>

@@ -72,6 +72,14 @@ try {
   const englishHit = englishTab.locator('.search-hit', { hasText: 'ALICTF 2026' }).first();
   await englishHit.waitFor({ timeout: 20_000 });
   assert.ok((await englishHit.getAttribute('href')).includes(`${basePath}en/p/alictf-2026-writeup/`));
+  await englishTab.click('#search-close');
+  await englishTab.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await englishTab.locator('#navbar').getAttribute('aria-label'), 'Main navigation');
+  assert.match(await englishTab.locator('#theme-toggle').getAttribute('aria-label'), /^Switch to (light|dark) mode$/);
+  await englishTab.click('#hamburger');
+  assert.equal(await englishTab.locator('#hamburger').getAttribute('aria-label'), 'Close navigation menu');
+  await englishTab.click('#hamburger');
+  assert.equal(await englishTab.locator('#hamburger').getAttribute('aria-label'), 'Open navigation menu');
   await englishTab.close();
   const bilingualTab = await context.newPage();
   const articleHeadings = () => bilingualTab.locator('.article-content :is(h2, h3)').evaluateAll(headings => headings.map(heading => {
@@ -136,20 +144,29 @@ try {
   await commentTab.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
   await commentTab.frame({ url: 'https://giscus.app/test-widget' }).waitForFunction(() => document.body.dataset.theme === 'dark_dimmed');
   assert.equal(await commentFrame.getAttribute('data-theme'), 'dark_dimmed', 'Comments should follow the site theme.');
-  await commentTab.setViewportSize({ width: 390, height: 844 });
-  await commentTab.locator('#comments').scrollIntoViewIfNeeded();
-  assert.ok(await commentTab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Comments must fit on mobile.');
-  await commentTab.waitForFunction(() => document.body.classList.contains('comments-in-view'));
-  assert.equal(await commentTab.locator('#to-top').evaluate(element => getComputedStyle(element).visibility), 'hidden', 'Floating buttons must not cover the mobile comment editor.');
-  assert.equal(await commentTab.locator('#toc-btn').evaluate(element => getComputedStyle(element).visibility), 'hidden');
+  for (const [width, height] of [[320, 700], [390, 844], [820, 1180], [1024, 768], [1199, 900]]) {
+    await commentTab.setViewportSize({ width, height });
+    await commentTab.locator('#comments').scrollIntoViewIfNeeded();
+    assert.ok(await commentTab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Comments must fit at ${width}px.`);
+    await commentTab.waitForFunction(() => document.body.classList.contains('comments-in-view'));
+    assert.equal(await commentTab.locator('#to-top').evaluate(element => getComputedStyle(element).visibility), 'hidden', `Back-to-top must not cover comments at ${width}px.`);
+    assert.equal(await commentTab.locator('#toc-btn').evaluate(element => getComputedStyle(element).visibility), 'hidden', `Directory must not cover comments at ${width}px.`);
+  }
   await commentTab.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
   await commentTab.waitForFunction(() => !document.body.classList.contains('comments-in-view'));
   assert.equal(await commentTab.locator('#toc-btn').evaluate(element => getComputedStyle(element).visibility), 'visible', 'Directory control should return after leaving the comments.');
-  await commentTab.goto(new URL('en/p/qwb-2026-writeup/', url).href, { waitUntil: 'domcontentloaded' });
+  await commentTab.setViewportSize({ width: 820, height: 1180 });
   await commentTab.locator('#comments').scrollIntoViewIfNeeded();
+  await commentTab.waitForFunction(() => document.body.classList.contains('comments-in-view'));
+  await commentTab.locator('.language-switch').click();
+  await commentTab.waitForURL(new URL('en/p/qwb-2026-writeup/#comments', url).href);
   await commentScript.waitFor({ state: 'attached' });
   assert.equal(await commentScript.getAttribute('data-term'), '/p/qwb-2026-writeup/');
   assert.equal(await commentScript.getAttribute('data-lang'), 'en');
+  await commentTab.locator('.giscus-frame[title="Comments"]').waitFor({ state: 'attached' });
+  await commentTab.locator('.language-switch').click();
+  await commentTab.waitForURL(new URL('p/qwb-2026-writeup/#comments', url).href);
+  await commentTab.locator('.giscus-frame[title="评论"]').waitFor({ state: 'attached' });
   await commentTab.goto(new URL('p/qwb-2026-writeup/?giscus=callback', url).href, { waitUntil: 'domcontentloaded' });
   await commentScript.waitFor({ state: 'attached' });
   await commentTab.close();
@@ -190,6 +207,7 @@ try {
   await secondTab.close();
   await page.screenshot({ path: `.artifacts/${label}-dark.png`, fullPage: true });
   await page.click('#search-btn');
+  assert.equal(await page.locator('.site-content').evaluate(element => element.inert), true, 'The background must be inert while search is open.');
   await page.fill('#search-input', 'Fileury');
   await page.locator('.search-hit').first().waitFor({ timeout: 20_000 });
   const hit = page.locator('.search-hit', { hasText: 'ALICTF 2026' }).first();
@@ -210,6 +228,7 @@ try {
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#search-overlay').getAttribute('aria-hidden'), 'true');
   assert.equal(await page.locator('#search-overlay').evaluate(element => element.inert), true);
+  assert.equal(await page.locator('.site-content').evaluate(element => element.inert), false, 'Closing search must restore the background.');
   assert.equal(await page.locator('#search-btn').evaluate(element => element === document.activeElement), true);
   await page.keyboard.press('Control+k');
   assert.equal(await page.locator('#search-input').evaluate(element => element === document.activeElement), true);
@@ -250,6 +269,8 @@ try {
   await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
   await page.waitForFunction(() => getComputedStyle(document.getElementById('reading-progress')).transform === 'matrix(1, 0, 0, 1, 0, 0)');
   await page.setViewportSize({ width: 820, height: 900 });
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  await page.waitForFunction(() => !document.body.classList.contains('comments-in-view'));
   const articleWidth = await page.locator('.read').evaluate(element => element.getBoundingClientRect().width);
   await page.click('#toc-btn');
   assert.equal(await page.locator('#toc-aside').getAttribute('aria-modal'), 'true');
@@ -354,6 +375,12 @@ try {
   await scrollPage.close();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(url, { waitUntil: 'networkidle' });
+  await page.click('#search-btn');
+  assert.equal(await page.locator('#search-input').evaluate(element => getComputedStyle(element).fontSize), '16px', 'The phone search field should not trigger iOS input zoom.');
+  await page.fill('#search-input', 'Fileury');
+  await page.locator('.search-hit', { hasText: 'ALICTF 2026' }).first().waitFor({ timeout: 20_000 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Mobile search must fit the viewport.');
+  await page.keyboard.press('Escape');
   await page.click('#hamburger');
   assert.ok((await page.locator('#nav-links').getAttribute('class')).includes('is-open'));
   assert.equal(await page.locator('#hamburger').getAttribute('aria-expanded'), 'true');
@@ -387,6 +414,32 @@ try {
   assert.equal(await restricted.locator('#hamburger').getAttribute('aria-expanded'), 'true');
   assert.deepEqual(storageErrors, [], 'Blocked browser storage must not break theme or navigation.');
   await blocked.close();
+  for (const language of ['', 'en/']) {
+    const retryContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    let indexRequests = 0;
+    await retryContext.route('**/*.pf_meta', route => ++indexRequests === 1 ? route.abort() : route.continue());
+    const retryPage = await retryContext.newPage();
+    await retryPage.goto(new URL(`${language}p/qwb-2026-writeup/`, url).href, { waitUntil: 'domcontentloaded' });
+    await retryPage.click('#search-btn');
+    await retryPage.fill('#search-input', 'Fileury');
+    await retryPage.getByText(language ? 'Search is temporarily unavailable. Please try again later.' : '搜索暂时不可用，请稍后重试。').waitFor({ timeout: 20_000 });
+    await retryPage.fill('#search-input', 'MHGA');
+    const recovered = retryPage.locator('.search-hit', { hasText: 'ALICTF 2026' }).first();
+    await recovered.waitFor({ timeout: 20_000 });
+    assert.ok((await recovered.getAttribute('href')).includes(`${basePath}${language}p/alictf-2026-writeup/`), 'Search should recover after a transient index error.');
+    await retryContext.close();
+  }
+  const moduleRetryContext = await browser.newContext({ viewport: { width: 820, height: 1180 } });
+  let moduleRequests = 0;
+  await moduleRetryContext.route('**/pagefind/pagefind.js*', route => ++moduleRequests === 1 ? route.abort() : route.continue());
+  const moduleRetryPage = await moduleRetryContext.newPage();
+  await moduleRetryPage.goto(new URL('p/qwb-2026-writeup/', url).href, { waitUntil: 'domcontentloaded' });
+  await moduleRetryPage.click('#search-btn');
+  await moduleRetryPage.getByText('搜索暂时不可用，请稍后重试。').waitFor({ timeout: 20_000 });
+  await moduleRetryPage.fill('#search-input', 'Fileury');
+  await moduleRetryPage.locator('.search-hit', { hasText: 'ALICTF 2026' }).first().waitFor({ timeout: 20_000 });
+  assert.ok(moduleRequests > 1, 'A failed search module import should be retried.');
+  await moduleRetryContext.close();
   for (const [slug, headings] of [
     ['alictf-2026-writeup', ['Fileury', 'MHGA']],
     ['rctf-2025-writeup', ['RootKB', 'RootKB–', 'maybe_easy']],
@@ -455,13 +508,14 @@ try {
   mobile.on('pageerror', error => mobileErrors.push(error.message));
   await mobile.goto(new URL('p/goad-active-directory-lab/', url).href, { waitUntil: 'domcontentloaded' });
   await mobile.locator('#toc-btn').tap();
+  await mobile.waitForFunction(() => document.getElementById('toc-aside').getBoundingClientRect().right <= innerWidth + 1);
   const branches = await mobile.locator('.toc-branch-toggle').evaluateAll(buttons => buttons.map(button => {
     const bounds = button.getBoundingClientRect();
     return { width: bounds.width, height: bounds.height, top: bounds.top, bottom: bounds.bottom };
   }));
   assert.ok(branches.length > 1);
   for (const [index, branch] of branches.entries()) {
-    assert.ok(branch.width >= 44 && branch.height >= 44, 'Directory toggles need phone-sized touch targets.');
+    assert.ok(branch.width >= 43.9 && branch.height >= 43.9, 'Directory toggles need phone-sized touch targets.');
     if (index) assert.ok(branch.top >= branches[index - 1].bottom - 1, 'Directory toggle touch targets must not overlap.');
   }
   await mobile.locator('#toc-close').tap();

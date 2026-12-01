@@ -16,4 +16,4 @@
 <template id="search-tpl-empty"><div class="search-overlay__empty">{{ T "search-empty" }}</div></template>
 <template id="search-tpl-loading"><div class="search-overlay__empty">{{ if eq .Language.Lang "en" }}Searching…{{ else }}正在搜索…{{ end }}</div></template>
 <template id="search-tpl-no-results"><div class="search-overlay__empty">{{ T "search-no-results" }}</div></template>
-<template id="search-tpl-unavailable"><div class="search-overlay__empty">{{ T "search-unavailable" }}</div></template>
+<template id="search-tpl-unavailable"><div class="search-overlay__empty">{{ if eq .Language.Lang "en" }}Search is temporarily unavailable. Please try again later.{{ else }}搜索暂时不可用，请稍后重试。{{ end }}</div></template>
