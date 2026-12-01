@@ -8,6 +8,7 @@
     for (const { target } of entries) {
       const horizontal = target.scrollWidth > target.clientWidth;
       const vertical = getComputedStyle(target).overflowY !== 'hidden' && target.scrollHeight > target.clientHeight;
+      target.closest('.highlight')?.classList.toggle('has-horizontal-scroll', horizontal);
       if (horizontal || vertical) {
         target.tabIndex = 0;
         const directions = horizontal && vertical ? (english ? 'horizontally and vertically' : '横向和纵向') : horizontal ? (english ? 'horizontally' : '横向') : (english ? 'vertically' : '纵向');
@@ -41,7 +42,12 @@
       toolbar.className = 'code-toolbar';
       toolbar.setAttribute('data-pagefind-ignore', '');
       const label = document.createElement('span');
+      label.className = 'code-toolbar__language';
       label.textContent = language;
+      const hint = document.createElement('span');
+      hint.className = 'code-scroll-hint';
+      hint.textContent = english ? 'Swipe ↔' : '左右滑动 ↔';
+      hint.setAttribute('aria-hidden', 'true');
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'highlight__copy';
@@ -51,7 +57,7 @@
       status.textContent = english ? 'Copy' : '复制';
       status.setAttribute('role', 'status');
       button.append(status);
-      toolbar.append(label, button);
+      toolbar.append(label, hint, button);
       block.prepend(toolbar);
       blocks.set(button, { pre, status, timer: null });
 
@@ -64,9 +70,16 @@
         toggle.setAttribute('aria-controls', body.id);
         toggle.setAttribute('aria-expanded', 'false');
         toggle.setAttribute('data-pagefind-ignore', '');
+        const topToggle = document.createElement('button');
+        topToggle.type = 'button';
+        topToggle.className = 'code-fold-top';
+        topToggle.textContent = english ? 'Collapse' : '收起';
+        topToggle.setAttribute('aria-controls', body.id);
+        toolbar.insertBefore(topToggle, button);
         const update = expanded => {
           block.classList.toggle('is-collapsed', !expanded);
           toggle.setAttribute('aria-expanded', String(expanded));
+          topToggle.setAttribute('aria-expanded', String(expanded));
           toggle.textContent = expanded ? (english ? 'Collapse code' : '收起代码') : (english ? `Show all ${lines} lines` : `展开全部 ${lines} 行`);
         };
         toggle.addEventListener('click', () => {
@@ -75,6 +88,7 @@
           // After collapsing, keep the control in view even for very long blocks.
           if (!expanded) toggle.scrollIntoView({ block: 'nearest' });
         });
+        topToggle.addEventListener('click', () => update(false));
         update(false);
         block.append(toggle);
       }
