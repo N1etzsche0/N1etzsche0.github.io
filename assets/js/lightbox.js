@@ -4,12 +4,12 @@
     viewer: 'Image viewer', image: 'Image', open: 'Open image', close: 'Close image viewer',
     smaller: 'Zoom out', larger: 'Zoom in', fit: 'Fit', reset: 'Fit image to screen', original: 'Open original image',
     viewport: 'Image; scroll or drag to explore', loading: 'Loading image…', error: 'Image could not be loaded.',
-    touch: 'Pinch to zoom · drag to explore', mouse: 'Use + / − to zoom · drag to explore'
+    touch: 'Pinch to zoom · drag to explore', mouse: 'Double-click or use + / − to zoom · drag to explore'
   } : {
     viewer: '图片查看器', image: '图片', open: '查看大图', close: '关闭图片查看器',
     smaller: '缩小图片', larger: '放大图片', fit: '适屏', reset: '图片适应屏幕', original: '查看原图',
     viewport: '图片，可滚动或拖动查看', loading: '图片加载中…', error: '图片加载失败。',
-    touch: '双指缩放 · 拖动查看', mouse: '使用 + / − 缩放 · 拖动查看'
+    touch: '双指缩放 · 拖动查看', mouse: '双击或使用 + / − 缩放 · 拖动查看'
   };
   const dialog = document.createElement('dialog');
   dialog.className = 'image-lightbox';
@@ -132,10 +132,15 @@
   viewport.addEventListener('touchend', event => { if (event.touches.length < 2) pinch = null; });
   viewport.addEventListener('touchcancel', () => { pinch = null; });
   viewport.addEventListener('gesturestart', event => event.preventDefault());
+  image.addEventListener('dblclick', event => {
+    if (!matchMedia('(pointer: fine)').matches) return;
+    event.preventDefault();
+    setZoom(zoom > 1 ? 1 : 2, event.clientX, event.clientY);
+  });
   viewport.addEventListener('pointerdown', event => {
-    if (event.pointerType !== 'mouse' || event.button !== 0 || zoom <= 1) return;
+    if (event.pointerType !== 'mouse' || event.button !== 0 || event.target !== image || zoom <= 1) return;
     drag = { x: event.clientX, y: event.clientY };
-    viewport.setPointerCapture(event.pointerId);
+    image.setPointerCapture(event.pointerId);
     dialog.classList.add('is-dragging');
     event.preventDefault();
   });

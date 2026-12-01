@@ -5,6 +5,7 @@
   const read = document.querySelector('.read');
   if (!aside || !button) return;
   const compact = matchMedia('(max-width: 1199px)');
+  const grouped = matchMedia('(max-width: 1199px), (hover: none) and (pointer: coarse)');
   const backdrop = document.createElement('div');
   backdrop.className = 'toc-backdrop';
   backdrop.hidden = true;
@@ -13,13 +14,14 @@
   aside.tabIndex = -1;
   aside.inert = true;
   let open = false;
+  let reopenOnDesktop = aside.dataset.tocAutoOpen === 'true' && compact.matches;
   let background = [];
   let branches = [];
   const english = document.documentElement.lang.toLowerCase().startsWith('en');
 
   function syncBranches() {
     for (const branch of branches) {
-      branch.list.hidden = compact.matches && !branch.expanded;
+      branch.list.hidden = grouped.matches && !branch.expanded;
       branch.toggle.setAttribute('aria-expanded', String(!branch.list.hidden));
       const action = branch.list.hidden ? (english ? 'Expand' : '展开') : (english ? 'Collapse' : '收起');
       branch.toggle.setAttribute('aria-label', `${action} ${branch.title}`);
@@ -51,7 +53,7 @@
   function setOpen(value, restoreFocus = true, focusPanel = true) {
     open = value;
     if (!value) restoreBackground();
-    if (value && compact.matches && active) {
+    if (value && grouped.matches && active) {
       const current = branches.find(branch => branch.item.contains(active.link));
       if (current) current.expanded = true;
     }
@@ -66,21 +68,31 @@
     if (value && focusPanel) (compact.matches ? (close || aside) : (aside.querySelector('.toc a') || aside)).focus({ preventScroll: true });
     else if (restoreFocus) button.focus({ preventScroll: true });
   }
-  button.addEventListener('click', () => setOpen(!open));
-  close?.addEventListener('click', () => setOpen(false));
-  backdrop.addEventListener('click', () => setOpen(false));
+  function setManualOpen(value, restoreFocus = true) {
+    reopenOnDesktop = false;
+    setOpen(value, restoreFocus);
+  }
+  button.addEventListener('click', () => setManualOpen(!open));
+  close?.addEventListener('click', () => setManualOpen(false));
+  backdrop.addEventListener('click', () => setManualOpen(false));
   compact.addEventListener('change', () => {
     syncBranches();
-    if (aside.dataset.tocAutoOpen === 'true' && compact.matches && open) setOpen(false, false);
-    else syncMode();
+    if (aside.dataset.tocAutoOpen === 'true' && compact.matches && open) {
+      reopenOnDesktop = true;
+      setOpen(false, false);
+    } else if (!compact.matches && reopenOnDesktop && !open) {
+      reopenOnDesktop = false;
+      setOpen(true, false, false);
+    } else syncMode();
   });
-  document.getElementById('search-btn')?.addEventListener('click', () => { if (open) setOpen(false, false); });
+  grouped.addEventListener('change', () => { syncBranches(); schedule(); });
+  document.getElementById('search-btn')?.addEventListener('click', () => { if (open) setManualOpen(false, false); });
   document.addEventListener('keydown', event => {
-    if (open && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') setOpen(false);
+    if (open && !document.querySelector('dialog[open]') && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') setManualOpen(false);
   }, true);
   document.addEventListener('keydown', event => {
-    if (!open || document.querySelector('.search-overlay.is-visible')) return;
-    if (event.key === 'Escape') { event.preventDefault(); setOpen(false); }
+    if (!open || document.querySelector('.search-overlay.is-visible, dialog[open]')) return;
+    if (event.key === 'Escape') { event.preventDefault(); setManualOpen(false); }
     if (event.key !== 'Tab' || !compact.matches) return;
     const controls = [...aside.querySelectorAll('a[href], button:not([disabled])')].filter(element => element.getClientRects().length);
     const first = controls[0] || aside;
@@ -100,7 +112,7 @@
     const target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
     if (!target) return;
     event.preventDefault();
-    setOpen(false, false);
+    setManualOpen(false, false);
     history.pushState(null, '', link.hash);
     target.tabIndex = -1;
     target.focus({ preventScroll: true });
@@ -112,6 +124,10 @@
   let pending = false;
   function reveal(section) {
     if (!open || !section) return;
+    if (grouped.matches && !compact.matches) {
+      const current = branches.find(branch => branch.list.contains(section.link));
+      if (current && !current.expanded) { current.expanded = true; syncBranches(); }
+    }
     const list = aside.querySelector('.toc');
     const item = section.link.getBoundingClientRect();
     const bounds = list.getBoundingClientRect();

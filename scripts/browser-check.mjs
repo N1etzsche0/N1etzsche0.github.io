@@ -417,6 +417,15 @@ try {
         assert.ok(Math.abs(layout.header.width - (layout.article.width - 48)) < 2, 'Article header should use the available content width.');
         assert.ok(layout.pageWidth <= width, `Page overflows at ${width}px.`);
       }
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await page.waitForFunction(() => document.getElementById('toc-btn').getAttribute('aria-expanded') === 'false');
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.waitForFunction(() => document.getElementById('toc-btn').getAttribute('aria-expanded') === 'true');
+      await page.locator('#toc-btn').click();
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      assert.equal(await page.locator('#toc-btn').getAttribute('aria-expanded'), 'false', 'A manually closed directory should stay closed after resizing.');
+      await page.locator('#toc-btn').click();
     }
     for (const heading of headings) assert.equal(await page.locator('#toc-aside .toc a').getByText(heading, { exact: true }).count(), 1);
     if (slug === 'rctf-2025-writeup') {
@@ -537,6 +546,87 @@ try {
   await mobile.locator('.image-lightbox__close').tap();
   assert.deepEqual(mobileErrors, [], 'Phone reading interactions should not produce script errors.');
   await phone.close();
+
+  const tablet = await browser.newContext({ viewport: { width: 1366, height: 1024 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  const tabletPage = await tablet.newPage();
+  await tabletPage.goto(new URL('p/goad-active-directory-lab/', url).href, { waitUntil: 'domcontentloaded' });
+  assert.equal(await tabletPage.locator('#toc-aside').getAttribute('aria-modal'), null, 'A wide tablet should retain the sidebar without covering the article.');
+  const tabletToggle = tabletPage.locator('.toc-branch-toggle').first();
+  assert.equal(await tabletToggle.isVisible(), true, 'Wide touch screens need collapsible directory groups.');
+  assert.ok(await tabletToggle.evaluate(element => element.offsetWidth >= 44 && element.offsetHeight >= 44));
+  const tabletLink = tabletPage.locator('#toc-aside .toc a').first();
+  assert.ok(await tabletLink.evaluate(element => element.offsetHeight >= 44), 'Sidebar links must remain touch-friendly on wide tablets.');
+  await tabletToggle.tap();
+  assert.equal(await tabletToggle.getAttribute('aria-expanded'), 'true');
+  await tabletToggle.tap();
+  assert.equal(await tabletToggle.getAttribute('aria-expanded'), 'false');
+  const nestedHash = await tabletPage.locator('.toc nav > ul > li').filter({ has: tabletToggle }).locator('ul a').first().getAttribute('href');
+  await tabletPage.evaluate(hash => {
+    const heading = document.getElementById(decodeURIComponent(hash.slice(1)));
+    scrollTo({ top: scrollY + heading.getBoundingClientRect().top - 90, behavior: 'instant' });
+  }, nestedHash);
+  await tabletPage.waitForFunction(() => document.querySelector('.toc-branch-toggle')?.getAttribute('aria-expanded') === 'true');
+  await tablet.close();
+
+  const large = await browser.newContext({ viewport: { width: 1280, height: 600 }, reducedMotion: 'reduce' });
+  const portraitOriginal = await readFile('content/post/suctf-2026-su-lightnovel/figure-01.jpeg');
+  await large.route('https://img.shukuang.fyi/**', route => {
+    const portrait = new URL(route.request().url()).pathname.endsWith('/suctf-2026-su-lightnovel/figure-01.jpeg');
+    return route.fulfill({ status: 200, contentType: portrait ? 'image/jpeg' : 'image/png', body: portrait ? portraitOriginal : originalScreenshot });
+  });
+  const desktopPage = await large.newPage();
+  const desktopErrors = [];
+  desktopPage.on('pageerror', error => desktopErrors.push(error.message));
+  await desktopPage.goto(new URL('p/qwb-2026-writeup/', url).href, { waitUntil: 'domcontentloaded' });
+  const desktopBlock = desktopPage.locator('.highlight').filter({ has: desktopPage.locator('.code-fold') }).first();
+  await desktopBlock.locator('.code-fold').click();
+  assert.ok(await desktopBlock.evaluate(element => element.getBoundingClientRect().height <= innerHeight - 70), 'Expanded code controls should fit on a short laptop screen.');
+  const desktopImage = desktopPage.locator('.article-content img').first();
+  await desktopImage.click();
+  const desktopViewer = desktopPage.locator('.image-lightbox');
+  const displayedImage = desktopViewer.locator('img');
+  const desktopViewport = desktopViewer.locator('.image-lightbox__viewport');
+  await displayedImage.evaluate(element => element.decode());
+  assert.equal(await desktopViewer.locator('.image-lightbox__original').getAttribute('href'), await desktopImage.getAttribute('data-full'));
+  await desktopPage.keyboard.press('Control+k');
+  assert.equal(await desktopViewer.getAttribute('open'), '');
+  assert.equal(await desktopPage.locator('#toc-btn').getAttribute('aria-expanded'), 'true');
+  assert.equal(await desktopPage.locator('#search-overlay').getAttribute('aria-hidden'), 'true');
+  await desktopPage.keyboard.press('Escape');
+  assert.equal(await desktopViewer.getAttribute('open'), null, 'Escape should close the image, not the desktop directory.');
+  assert.equal(await desktopPage.locator('#toc-btn').getAttribute('aria-expanded'), 'true');
+  await desktopImage.click();
+  await displayedImage.evaluate(element => element.decode());
+  await displayedImage.dblclick();
+  assert.equal(await desktopViewer.locator('.image-lightbox__reset').textContent(), '200%', 'Double-click should zoom around the image.');
+  const viewBounds = await desktopViewport.boundingBox();
+  const previousX = await desktopViewport.evaluate(element => element.scrollLeft);
+  await desktopPage.mouse.move(viewBounds.x + viewBounds.width / 2 + 70, viewBounds.y + viewBounds.height / 2);
+  await desktopPage.mouse.down();
+  await desktopPage.mouse.move(viewBounds.x + viewBounds.width / 2 - 70, viewBounds.y + viewBounds.height / 2, { steps: 5 });
+  await desktopPage.mouse.up();
+  assert.ok(await desktopViewport.evaluate(element => element.scrollLeft) > previousX, 'A zoomed image should pan by dragging with the mouse.');
+  await displayedImage.dblclick();
+  assert.equal(await desktopViewer.locator('.image-lightbox__reset').textContent(), '适屏', 'A second double-click should restore the fitted image.');
+  await desktopViewer.locator('.image-lightbox__close').click();
+  await desktopPage.goto(new URL('p/suctf-2026-su-lightnovel/', url).href, { waitUntil: 'domcontentloaded' });
+  const portrait = desktopPage.locator('.article-content img.article-content-image--portrait').first();
+  await portrait.scrollIntoViewIfNeeded();
+  await portrait.evaluate(element => element.decode());
+  assert.ok(await portrait.evaluate(element => element.getBoundingClientRect().height <= innerHeight * 0.76 + 1), 'Portrait images should fit comfortably on short screens.');
+  await portrait.click();
+  const portraitViewer = desktopPage.locator('.image-lightbox__image');
+  await portraitViewer.evaluate(element => element.decode());
+  assert.equal(await portraitViewer.getAttribute('src'), await portrait.getAttribute('data-full'), 'Portrait viewing must use the original image.');
+  await desktopPage.setViewportSize({ width: 1920, height: 1080 });
+  await desktopPage.waitForFunction(() => {
+    const image = document.querySelector('.image-lightbox__image').getBoundingClientRect();
+    const view = document.querySelector('.image-lightbox__viewport').getBoundingClientRect();
+    return image.width <= view.width && image.height <= view.height;
+  });
+  await desktopPage.locator('.image-lightbox__close').click();
+  assert.deepEqual(desktopErrors, [], 'Desktop reading interactions should not produce script errors.');
+  await large.close();
   console.log(`Browser checks passed at ${basePath}: bilingual comments and theme, lazy search, keyboard focus, mobile layout, code copy, responsive directory, all pages and 404.`);
 } finally {
   await browser?.close();
