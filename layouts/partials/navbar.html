@@ -6,14 +6,20 @@
     <div class="navbar__right">
       <ul class="navbar__links" id="nav-links">
         {{ range .Site.Menus.main }}
+        {{ $href := .URL }}
+        {{ if not (or (hasPrefix $href "https://") (hasPrefix $href "http://")) }}
+          {{ $basePath := (urls.Parse $.Site.BaseURL).Path }}
+          {{ $relative := strings.TrimPrefix $basePath $href | strings.TrimPrefix "/" }}
+          {{ $href = printf "%s%s" $.Site.Home.RelPermalink $relative }}
+        {{ end }}
         {{ $active := $.IsMenuCurrent "main" . }}
         {{ if and $.IsHome (or (eq .URL "/") (eq .Identifier "home") (eq .Name "Home")) }}
           {{ $active = true }}
-        {{ else if and (ne .URL "/") (ne .URL "") (strings.HasPrefix $.RelPermalink .URL) }}
+        {{ else if and (ne .Identifier "home") (ne $href "") (strings.HasPrefix $.RelPermalink $href) }}
           {{ $active = true }}
         {{ end }}
         <li>
-          <a href="{{ if eq .Identifier "home" }}{{ $.Site.Home.RelPermalink }}{{ else }}{{ .URL | relLangURL }}{{ end }}"{{ if $active }} class="active" aria-current="page"{{ end }}>
+          <a href="{{ if eq .Identifier "home" }}{{ $.Site.Home.RelPermalink }}{{ else }}{{ $href }}{{ end }}"{{ if $active }} class="active" aria-current="page"{{ end }}>
             {{ with .Params.icon }}{{ partial "nav-icon.html" . }}{{ end }}
             <span>{{ .Name }}</span>
           </a>

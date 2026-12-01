@@ -1,6 +1,13 @@
 <meta charset="UTF-8">
 <meta name="color-scheme" content="light dark">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+{{- if and .IsPage (eq .Section "post") }}
+  {{- $searchTerms := .Params.tags | default (slice) -}}
+  {{- with .Params.searchAliases }}{{ $searchTerms = $searchTerms | append . }}{{ end -}}
+  {{- with $searchTerms }}
+<meta data-pagefind-meta="search_terms[content]" content="{{ delimit . " " }}">
+  {{- end }}
+{{- end }}
 {{- if .IsTranslated }}
 <link rel="alternate" hreflang="{{ .Language.Locale }}" href="{{ .Permalink }}">
 {{- range .Translations }}

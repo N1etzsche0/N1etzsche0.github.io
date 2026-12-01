@@ -68,6 +68,9 @@
       {{- $key := path.Join (strings.TrimPrefix "post/" .Dir) $dest -}}
       {{- if in hugo.Data.image_host.images $key -}}
         {{- $src = urls.JoinPath hugo.Data.image_host.baseURL $key -}}
+        {{- with index hugo.Data.image_host.versions $key -}}
+          {{- $src = printf "%s?v=%s" $src . -}}
+        {{- end -}}
         {{- $full = $src -}}
       {{- end -}}
     {{- end -}}

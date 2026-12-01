@@ -1,5 +1,8 @@
 {
   "baseURL": "https://img.shukuang.fyi/",
+  "versions": {
+    "qwb-2026-writeup/magic-success.png": "9e702c42e58e"
+  },
   "images": [
     "alictf-2026-writeup/10.png",
     "alictf-2026-writeup/11.png",
@@ -31,6 +34,7 @@
     "goad-active-directory-lab/part6-defender.png",
     "goad-active-directory-lab/part6-tgs-rep.png",
     "goad-active-directory-lab/part6-tgs-req.png",
+    "qwb-2026-writeup/magic-success.png",
     "rctf-2025-writeup/1.png",
     "rctf-2025-writeup/10.png",
     "rctf-2025-writeup/11.png",

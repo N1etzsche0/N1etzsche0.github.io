@@ -6,10 +6,11 @@ lastmod: 2026-11-30T14:04:30+08:00
 description: "Four challenge writeups, from MySQL and Openfire to GitLab KAS and a Solana arena."
 categories: ["CTF"]
 tags: ["QWB", "MySQL", "Openfire", "GitLab", "Solana"]
+searchAliases: ["强网杯", "Qiangwangbei", "QWB 2026"]
 tocOpen: true
 ---
 
-These are four challenges from QWB 2026. In mysql-shop, a low-privilege SQL query reaches an XML parsing bug and ultimately executes code. In happycms, Openfire applies two username comparison rules, allowing a separate account to obtain an administrator identity. In gitlab-org, KAS environment matching reaches a Ruby regex engine bug. In magic, an on-chain authorization bypass is combined with a referee that reads the wrong transaction.
+These are four challenges from QWB (Qiangwangbei) 2026. In mysql-shop, a low-privilege SQL query reaches an XML parsing bug and ultimately executes code. In happycms, Openfire applies two username comparison rules, allowing a separate account to obtain an administrator identity. In gitlab-org, KAS environment matching reaches a Ruby regex engine bug. In magic, an on-chain authorization bypass is combined with a referee that reads the wrong transaction.
 
 Neither gitlab-org nor magic was demonstrated on stage. The sections below document analysis and local verification in the challenge environments.
 

@@ -41,9 +41,17 @@ description: "文章摘要"
 ---
 ```
 
-准备发布时改为 `draft: false`，同时确保日期不是未来时间。`sticky: true` 可以置顶。
+准备发布时改为 `draft: false`，同时确保日期不是未来时间。正式文章需要在同一目录提供 `index.en.md` 英文版，发布检查会验证双语链接；草稿可暂时只有中文版。`sticky: true` 可以置顶。
+
+`date` 是文章的发布日期，日常编辑不需要更改；站点使用 Git 中该文章文件的最后提交时间作为“更新于”，构建时会拉取完整历史。没有 Git 历史时回退到 front matter 的 `lastmod`，再回退到 `date`。只有时效性较强的文章需要设置 `stale: true`，才会在超过 `params.staleDays` 后显示过期提示。
+
+搜索索引会读取正文、标签与标题。比赛的中文全名和常见缩写建议自然地写在文章开头；可以额外用 `searchAliases: ["强网杯", "QWB"]` 让这些别称命中的文章优先显示。搜索结果也会提供匹配章节的直达链接。
 
 文章图片保留在文章目录作为原图备份。已上传到 Cloudflare R2 的图片列在 `data/image_host.json`，生成的文章会从 `img.shukuang.fyi` 加载原图。新图片先上传到 R2 的 `shukuang-blog-images` 存储桶，路径使用 `文章目录名/图片文件名`；确认公开地址可访问后，再把该路径加入清单。未列入清单的图片仍由 GitHub Pages 提供，不影响新文章预览和发布。
+
+执行 `npm run check:images` 可下载图床图片，与仓库原图逐一比较 SHA-256；也可在命令后加 `-- 文章目录名/图片文件名` 只检查指定图片。GitHub Actions 每天单独执行一次这个检查，不影响正常发布。`data/image_host.json` 的 `versions` 可为个别文件添加不改变图片内容的缓存版本参数，避免新上传图片命中旧的 404 缓存。
+
+分享卡片使用 `static/social/` 下对应文章及语言的 PNG，包含文章标题和头像；没有专属卡片的新文章会先使用默认卡片。更新标题或头像后，可安装 Pillow、PyYAML 并运行 `python3 scripts/generate-social-cards.py` 重新生成；缺少苹方或 Noto CJK 时，用 `BLOG_SOCIAL_FONT` 指定本地中文字体。卡片与文章截图相互独立，不会修改正文原图。
 
 - 基本信息、导航、头像：`hugo.toml`。
 - 关于页：`content/page/about/index.md`。
@@ -59,6 +67,8 @@ description: "文章摘要"
 主题偏好保存在当前浏览器中；未手动选择时跟随系统。搜索支持 `Ctrl/⌘ + K` 打开、`Esc` 或关闭按钮退出；手机导航支持点菜单外区域或按 `Esc` 收起。
 
 文章页自动显示阅读进度、段落标题定位链接，以及带语言提示的代码复制工具栏，无需修改 Markdown。`assets/js/article.js`、`code-copy.js` 与 `toc.js` 分别管理这些功能；目录在手机和平板上以浮层打开，支持键盘操作、点击遮罩关闭及选中章节后返回正文，桌面端保留目录与正文并排阅读。
+
+超过 30 行的代码块默认收起，可展开阅读；复制按钮始终复制完整代码。移动端目录可以按题目展开和收起，文章底部按相同标签显示相关文章。
 
 文章底部的评论区使用 [giscus](https://giscus.app/) 和本仓库的 GitHub Discussions。读者使用 GitHub 登录后评论，评论公开保存在仓库的 Discussions 中，可在 GitHub 管理；首页和普通页面不加载评论组件。组件在读者接近评论区时加载，并跟随网站的明暗主题。中英文文章按相同的 `slug` 共用评论，更改 `slug` 会改变对应的讨论；加密文章不会显示评论区，也可以在单篇文章的 front matter 中设置 `comments: false` 关闭评论。仓库和讨论分类配置位于 `hugo.toml` 的 `[params.comments]`。
 

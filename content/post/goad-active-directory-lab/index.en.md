@@ -7,6 +7,7 @@ tags: ["GOAD", "Active Directory", "Kerberos", "Internal Security"]
 categories: ["Security Research"]
 description: "GOAD lab notes covering setup, domain reconnaissance, Kerberos, NTLM relay, and domain exploitation."
 tocOpen: true
+stale: true
 ---
 
 These notes follow my work in the GOAD (Game of Active Directory) lab: setup, reconnaissance, user and domain enumeration, relay, and the use of existing permissions. The accounts, passwords, IP addresses, and results all belong to the lab.

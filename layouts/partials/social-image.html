@@ -1,0 +1,8 @@
+{{- $card := "social/default.png" -}}
+{{- if and .IsPage (eq .Section "post") .Params.slug -}}
+  {{- $candidate := printf "social/%s.%s.png" .Params.slug .Language.Lang -}}
+  {{- if fileExists (printf "static/%s" $candidate) -}}
+    {{- $card = $candidate -}}
+  {{- end -}}
+{{- end -}}
+{{- return ($card | absURL) -}}

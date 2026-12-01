@@ -8,7 +8,7 @@ Hello, I'm **Shukuang**. Welcome to my blog.
 
 I use this space to collect technical notes, reading notes, and thoughts from learning. Writing gives these scattered discoveries a place to live and an index for my future self.
 
-You can find me on [GitHub](https://github.com/N1etzsche0) or follow updates through [RSS](/index.xml).
+You can find me on [GitHub](https://github.com/N1etzsche0) or follow updates through [RSS](../index.xml).
 
 ## Competitions and awards
 

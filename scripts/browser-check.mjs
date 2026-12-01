@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { access, mkdir, readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { serve } from './preview.mjs';
@@ -62,6 +63,8 @@ try {
   const englishTab = await context.newPage();
   await englishTab.goto(new URL('en/p/alictf-2026-writeup/', url).href, { waitUntil: 'networkidle' });
   assert.equal(await englishTab.locator('html').getAttribute('lang'), 'en');
+  assert.equal(await englishTab.locator('meta[property="og:locale"]').getAttribute('content'), 'en_US');
+  assert.ok((await englishTab.locator('meta[property="og:image"]').getAttribute('content')).endsWith('/social/alictf-2026-writeup.en.png'));
   assert.equal(await englishTab.locator('.language-switch').getAttribute('href'), `${basePath}p/alictf-2026-writeup/`);
   assert.ok((await englishTab.locator('.article-content img').first().getAttribute('src')).startsWith('https://img.shukuang.fyi/'));
   await englishTab.click('#search-btn');
@@ -90,6 +93,14 @@ try {
   for (const [slug, sections] of Object.entries({ 'alictf-2026-writeup': 2, 'goad-active-directory-lab': 1, 'qwb-2026-writeup': 4, 'rctf-2025-writeup': 3, 'suctf-2025-su-ad-su-pop': 3, 'suctf-2026-su-lightnovel': 1, 'hkcert-ctf-2025-writeup': 4, 'xctf-final-2025-kingding-kinding-revenge': 2 })) {
     await bilingualTab.goto(new URL(`p/${slug}/`, url).href, { waitUntil: 'domcontentloaded' });
     assert.equal(await bilingualTab.locator('html').getAttribute('lang'), 'zh-CN');
+    assert.equal(await bilingualTab.locator('meta[property="og:locale"]').getAttribute('content'), 'zh_CN');
+    assert.ok((await bilingualTab.locator('meta[property="og:image"]').getAttribute('content')).endsWith(`/social/${slug}.zh.png`));
+    if (slug === 'hkcert-ctf-2025-writeup') {
+      assert.equal(await bilingualTab.locator('.stale-notice').count(), 0, 'Historical CTF writeups should not show the blanket expiry notice.');
+      const gitDate = execFileSync('git', ['log', '-1', '--format=%cs', '--', 'content/post/web-ctf-five-challenges/index.md'], { encoding: 'utf8' }).trim();
+      if (gitDate) assert.equal(await bilingualTab.locator('.post-single__meta time').nth(1).getAttribute('datetime'), gitDate, 'The updated date should follow the article Git history.');
+      assert.equal(await bilingualTab.locator('.post-single__meta time').first().getAttribute('datetime'), '2025-12-21', 'The publication date must stay unchanged.');
+    }
     const zhHeadings = await articleHeadings();
     assert.equal(zhHeadings.filter(text => text === (slug === 'goad-active-directory-lab' ? '实验思路' : '解题思路')).length, sections, `${slug} should introduce each approach in Chinese.`);
     assert.equal(await bilingualTab.locator('#comments').getAttribute('data-term'), `/p/${slug}/`);
@@ -186,6 +197,14 @@ try {
   assert.ok((await hit.getAttribute('href')).includes(`${basePath}p/alictf-2026-writeup/`));
   await page.fill('#search-input', 'maybe_easy');
   await page.locator('.search-hit', { hasText: 'RCTF 2025' }).first().waitFor();
+  await page.fill('#search-input', '强网杯');
+  const aliasHit = page.locator('.search-hit', { hasText: 'QWB 2026' }).first();
+  await aliasHit.waitFor({ timeout: 20_000 });
+  assert.equal(await page.locator('.search-hit').first().textContent().then(text => text.includes('QWB 2026')), true, 'Competition aliases should rank their article first.');
+  await page.fill('#search-input', 'Qiangwangbei');
+  await page.locator('.search-hit', { hasText: 'QWB 2026' }).first().waitFor({ timeout: 20_000 });
+  await page.fill('#search-input', 'mysql-shop');
+  await page.locator('.search-hit__sections a[href$="#mysql-shop"]').first().waitFor({ timeout: 20_000 });
   await page.fill('#search-input', '');
   assert.equal(await page.locator('.search-hit').count(), 0);
   await page.keyboard.press('Escape');
@@ -237,7 +256,7 @@ try {
   assert.equal(await page.locator('.read').evaluate(element => element.inert), true);
   assert.equal(await page.locator('.read').evaluate(element => element.getBoundingClientRect().width), articleWidth, 'A tablet directory must preserve the reading width.');
   await page.keyboard.press('Shift+Tab');
-  assert.equal(await page.locator('#toc-aside .toc a').last().evaluate(element => element === document.activeElement), true, 'Directory focus must stay inside the modal.');
+  assert.equal(await page.locator('#toc-aside').evaluate(element => element.contains(document.activeElement)), true, 'Directory focus must stay inside the modal.');
   const targetHash = await page.locator('#toc-aside .toc a').nth(1).getAttribute('href');
   await page.locator('#toc-aside .toc a').nth(1).click();
   assert.equal(await page.locator('#toc-aside').getAttribute('aria-hidden'), 'true');
@@ -303,6 +322,15 @@ try {
   await scrollPage.mouse.wheel(0, 180);
   await scrollPage.waitForFunction(previous => scrollY > previous, pageY);
   const tallCode = await aimAt('#wheel-tall');
+  const tallToggle = scrollPage.locator('#wheel-tall').locator('xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " highlight ")]').locator('.code-fold');
+  assert.equal(await tallToggle.getAttribute('aria-expanded'), 'false', 'Long code should start collapsed.');
+  assert.equal(await tallCode.evaluate(element => getComputedStyle(element).overflowY), 'hidden');
+  const tallCopy = scrollPage.locator('#wheel-tall').locator('xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " highlight ")]').locator('.highlight__copy');
+  await tallCopy.click();
+  assert.equal(await scrollPage.evaluate(() => navigator.clipboard.readText()), Array(100).fill('a short line').join('\n'), 'Copy should include every line while collapsed.');
+  await tallToggle.click();
+  assert.equal(await tallToggle.getAttribute('aria-expanded'), 'true');
+  await aimAt('#wheel-tall');
   await tallCode.evaluate(element => { element.scrollTop = 0; });
   await scrollPage.mouse.wheel(0, 180);
   await scrollPage.waitForFunction(() => document.querySelector('#wheel-tall').scrollTop > 0);
@@ -393,12 +421,17 @@ try {
     for (const heading of headings) assert.equal(await page.locator('#toc-aside .toc a').getByText(heading, { exact: true }).count(), 1);
     if (slug === 'rctf-2025-writeup') {
       const code = page.locator('.article-content pre').first();
-      assert.ok(await code.evaluate(element => element.scrollHeight > element.clientHeight), 'Long code samples must scroll inside their panel.');
+      assert.ok(await code.evaluate(element => element.scrollHeight > element.clientHeight), 'Long code samples must be collapsed initially.');
     }
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.locator('#toc-aside').getAttribute('aria-hidden'), 'true');
     await page.click('#toc-btn');
     assert.equal(await page.locator('#toc-aside').getAttribute('aria-modal'), 'true');
+    const branch = page.locator('.toc-branch-toggle').first();
+    assert.equal(await branch.isVisible(), true);
+    const initialState = await branch.getAttribute('aria-expanded');
+    await branch.click();
+    assert.notEqual(await branch.getAttribute('aria-expanded'), initialState, 'Mobile sections should expand and collapse.');
     await page.locator('#toc-aside .toc a').getByText(headings[0], { exact: true }).click();
     assert.equal(await page.locator('#toc-aside').getAttribute('aria-hidden'), 'true');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

@@ -14,6 +14,17 @@
   aside.inert = true;
   let open = false;
   let background = [];
+  let branches = [];
+  const english = document.documentElement.lang.toLowerCase().startsWith('en');
+
+  function syncBranches() {
+    for (const branch of branches) {
+      branch.list.hidden = compact.matches && !branch.expanded;
+      branch.toggle.setAttribute('aria-expanded', String(!branch.list.hidden));
+      const action = branch.list.hidden ? (english ? 'Expand' : '展开') : (english ? 'Collapse' : '收起');
+      branch.toggle.setAttribute('aria-label', `${action} ${branch.title}`);
+    }
+  }
 
   function restoreBackground() {
     for (const [element, inert] of background) element.inert = inert;
@@ -40,6 +51,11 @@
   function setOpen(value, restoreFocus = true, focusPanel = true) {
     open = value;
     if (!value) restoreBackground();
+    if (value && compact.matches && active) {
+      const current = branches.find(branch => branch.item.contains(active.link));
+      if (current) current.expanded = true;
+    }
+    syncBranches();
     aside.inert = !value;
     aside.classList.toggle('is-open', value);
     read?.classList.toggle('is-toc-open', value);
@@ -54,6 +70,7 @@
   close?.addEventListener('click', () => setOpen(false));
   backdrop.addEventListener('click', () => setOpen(false));
   compact.addEventListener('change', () => {
+    syncBranches();
     if (aside.dataset.tocAutoOpen === 'true' && compact.matches && open) setOpen(false, false);
     else syncMode();
   });
@@ -65,7 +82,7 @@
     if (!open || document.querySelector('.search-overlay.is-visible')) return;
     if (event.key === 'Escape') { event.preventDefault(); setOpen(false); }
     if (event.key !== 'Tab' || !compact.matches) return;
-    const controls = [...aside.querySelectorAll('a[href], button:not([disabled])')];
+    const controls = [...aside.querySelectorAll('a[href], button:not([disabled])')].filter(element => element.getClientRects().length);
     const first = controls[0] || aside;
     const last = controls.at(-1) || aside;
     if (event.shiftKey && (document.activeElement === first || document.activeElement === aside)) {
@@ -101,6 +118,23 @@
     if (item.top < bounds.top || item.bottom > bounds.bottom) list.scrollTop += item.top - bounds.top - 12;
   }
   function enhance() {
+    aside.querySelectorAll('.toc-branch-toggle').forEach(toggle => toggle.remove());
+    branches = [...aside.querySelectorAll('.toc nav > ul > li')].flatMap((item, index) => {
+      const list = item.querySelector(':scope > ul');
+      const link = item.querySelector(':scope > a');
+      if (!list || !link) return [];
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'toc-branch-toggle';
+      toggle.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+      list.id = `toc-branch-${index + 1}`;
+      toggle.setAttribute('aria-controls', list.id);
+      item.insertBefore(toggle, list);
+      const branch = { item, list, toggle, title: link.textContent.trim(), expanded: index === 0 };
+      toggle.addEventListener('click', () => { branch.expanded = !branch.expanded; syncBranches(); });
+      return [branch];
+    });
+    syncBranches();
     sections = [...aside.querySelectorAll('.toc a[href^="#"]')].map(link => ({
       link,
       heading: document.getElementById(decodeURIComponent(link.hash.slice(1)))

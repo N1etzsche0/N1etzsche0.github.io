@@ -1,0 +1,18 @@
+{{- /* Only version-sensitive articles explicitly opt in. */ -}}
+{{- if and .IsPage (eq .Type "post") (eq .Params.stale true) -}}
+  {{- $minDays := int (.Site.Params.staleDays | default 180) -}}
+  {{- $fresh := .Lastmod -}}
+  {{- if and (not $fresh.IsZero) (gt (div (sub now.Unix $fresh.Unix) 86400) $minDays) -}}
+<blockquote class="stale-notice" role="note" data-lastmod="{{ $fresh.Unix }}">
+  <p>{{- $days := printf `<span class="stale-notice__days">%d</span>` (div (sub now.Unix $fresh.Unix) 86400) -}}{{ replace (T "stale-notice") "#DAYS#" $days | safeHTML }}</p>
+</blockquote>
+<script>
+(function () {
+  var notice = document.currentScript.previousElementSibling;
+  var last = Number(notice.dataset.lastmod);
+  var days = Math.floor((Date.now() / 1000 - last) / 86400);
+  if (days > 0) notice.querySelector('.stale-notice__days').textContent = days;
+})();
+</script>
+  {{- end -}}
+{{- end -}}

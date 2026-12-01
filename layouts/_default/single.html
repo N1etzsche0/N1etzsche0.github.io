@@ -13,9 +13,16 @@
   <div class="read__main">
   <header class="post-single__header">
     <h1 class="post-single__title" data-pagefind-meta="title">{{ .Title }}</h1>
+    {{- $searchTerms := .Params.tags | default (slice) -}}
+    {{- with .Params.searchAliases }}{{ $searchTerms = $searchTerms | append . }}{{ end -}}
+    {{- with $searchTerms }}<span class="search-index-only" data-pagefind-body data-pagefind-weight="5" aria-hidden="true">{{ delimit . " " }}</span>{{ end }}
     <div class="post-single__meta">
       {{ if .Params.sticky }}{{ partial "pin-badge.html" . }}<span class="sep">·</span>{{ end }}
       <time datetime="{{ .Date.Format "2006-01-02" }}" data-pagefind-meta="date[datetime]">{{ .Date.Format "Jan 02, 2006" }}</time>
+      {{ if and (not .Lastmod.IsZero) (gt .Lastmod.Unix .Date.Unix) }}
+      <span class="sep">·</span>
+      <span>{{ if eq .Language.Lang "en" }}Updated{{ else }}更新于{{ end }} <time datetime="{{ .Lastmod.Format "2006-01-02" }}">{{ .Lastmod.Format "2006-01-02" }}</time></span>
+      {{ end }}
       <span class="sep">·</span>
       <span>{{ T "reading-time" .ReadingTime }}</span>
       <span class="sep">·</span>
@@ -54,6 +61,13 @@
     </div>
     {{ end }}
     <footer class="post-footer">
+      {{ $related := first 3 (.Site.RegularPages.Related .) }}
+      {{ with $related }}
+      <section class="related-posts" aria-labelledby="related-posts-title">
+        <h2 id="related-posts-title">{{ if eq $.Language.Lang "en" }}Related articles{{ else }}相关文章{{ end }}</h2>
+        <ul>{{ range . }}<li><a href="{{ .RelPermalink }}">{{ .Title }}</a></li>{{ end }}</ul>
+      </section>
+      {{ end }}
       {{ with .Site.Params.license }}
       <div class="post-footer__license">{{ . }}</div>
       {{ end }}

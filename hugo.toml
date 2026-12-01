@@ -8,8 +8,21 @@ locale = "zh-cn"
 timeZone = "Asia/Shanghai"
 hasCJKLanguage = true
 enableRobotsTXT = true
+enableGitInfo = true
 summaryLength = 100
 disableHugoGeneratorInject = true
+
+[frontmatter]
+  # The publication date stays historical; use Git history for real updates.
+  lastmod = [":git", "lastmod", "date"]
+
+[related]
+  includeNewer = true
+  threshold = 1
+  toLower = true
+  [[related.indices]]
+    name = "tags"
+    weight = 100
 
 [languages]
   [languages.zh]
@@ -82,7 +95,7 @@ disableHugoGeneratorInject = true
   mainSections = ["post"]
   avatar = "img/avatar.svg"
   favicon = "img/github-avatar.jpg"
-  defaultSocialImage = "img/avatar.svg"
+  defaultSocialImage = "social/default.png"
   ogLocale = "zh_CN"
   status = "技术、阅读，以及值得记录的事。"
   staleDays = 180

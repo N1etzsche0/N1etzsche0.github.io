@@ -7,6 +7,7 @@ tags: ["GOAD", "Active Directory", "Kerberos", "内网安全"]
 categories: ["安全研究"]
 description: "从靶场搭建、域信息收集到 Kerberos、NTLM 中继与域内漏洞利用的 GOAD 实验笔记。"
 tocOpen: true
+stale: true
 ---
 
 这篇文章整理了我在 GOAD（Game of Active Directory）靶场中的学习记录，按照靶场搭建、侦查扫描、寻找用户、域内枚举、中继和已有用户权限利用的顺序展开。实验包含多个域控和成员服务器，文中的账户、密码、IP 地址与操作结果均来自靶场。

@@ -15,7 +15,7 @@
   function loadPagefind() {
     loader ??= import(new URL('pagefind/pagefind.js', base).href)
       .then(async pagefind => {
-        await pagefind.options({ baseUrl: base.pathname });
+        await pagefind.options({ baseUrl: base.pathname, ranking: { metaWeights: { search_terms: 5 } } });
         await pagefind.init();
         return pagefind;
       })
@@ -90,6 +90,21 @@
         `<div class="search-hit__meta">${escape(item.meta.date)}</div>` +
         `<div class="search-hit__excerpt">${item.excerpt || ''}</div>`;
       results.append(link);
+      // Pagefind supplies matching headings, so readers can open a specific challenge.
+      const sections = (item.sub_results || []).filter(section => section.anchor && section.title).slice(0, 2);
+      if (sections.length) {
+        const list = document.createElement('div');
+        list.className = 'search-hit__sections';
+        for (const section of sections) {
+          const target = new URL(section.url, base);
+          if (target.origin !== url.origin || target.pathname !== url.pathname || !target.hash) continue;
+          const sectionLink = document.createElement('a');
+          sectionLink.href = target.href;
+          sectionLink.textContent = `↳ ${section.title}`;
+          list.append(sectionLink);
+        }
+        if (list.childElementCount) results.append(list);
+      }
     }
   }
 
@@ -97,12 +112,17 @@
     const current = ++sequence;
     const query = input.value.trim();
     if (!query) { results.innerHTML = template('empty'); return; }
+    results.innerHTML = template('loading');
     try {
       const pagefind = await loadPagefind();
       const search = await pagefind.debouncedSearch(query, {}, 200);
       if (!search || current !== sequence || !visible()) return;
-      const hits = await Promise.all(search.results.slice(0, 10).map(result => result.data()));
-      if (current === sequence && visible()) render(hits);
+      const hits = await Promise.all(search.results.slice(0, 30).map(result => result.data()));
+      // Prefer a direct match in an article's tags or aliases over an incidental mention.
+      const normalized = query.toLocaleLowerCase();
+      const directMatch = item => (item.meta.search_terms || '').toLocaleLowerCase().split(/\s+/).includes(normalized) ? 1 : 0;
+      hits.sort((left, right) => directMatch(right) - directMatch(left));
+      if (current === sequence && visible()) render(hits.slice(0, 10));
     } catch { /* The loader renders a localized unavailable message. */ }
   });
 })();

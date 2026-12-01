@@ -6,10 +6,11 @@ lastmod: 2026-11-30T14:04:30+08:00
 description: "从 MySQL、Openfire 到 GitLab KAS 和 Solana 竞技场的四道题解与实验记录。"
 categories: ["CTF"]
 tags: ["QWB", "MySQL", "Openfire", "GitLab", "Solana"]
+searchAliases: ["强网杯", "Qiangwangbei", "QWB 2026"]
 tocOpen: true
 ---
 
-这次记录 QWB 2026 的四道题：mysql-shop 从 MySQL XML 解析问题入手，把低权限 SQL 查询变成代码执行；happycms 利用 Openfire 对用户名的不同处理方式拿到管理员身份；gitlab-org 通过 KAS 环境匹配触发 Ruby 正则引擎漏洞；magic 则把链上权限绕过和裁判取错交易两个问题组合起来。
+这次记录强网杯（QWB）2026 的四道题：mysql-shop 从 MySQL XML 解析问题入手，把低权限 SQL 查询变成代码执行；happycms 利用 Openfire 对用户名的不同处理方式拿到管理员身份；gitlab-org 通过 KAS 环境匹配触发 Ruby 正则引擎漏洞；magic 则把链上权限绕过和裁判取错交易两个问题组合起来。
 
 其中 gitlab-org 和 magic 没有上台演示，文中记录的是题目环境中的分析与本地验证。
 

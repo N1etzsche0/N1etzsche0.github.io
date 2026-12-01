@@ -23,7 +23,9 @@ for (const key of imageHost.images) {
     assert.ok(target, `Invalid article alias for image bundle ${slug}`);
     html = await readFile(path.join(output, 'p', target[1], 'index.html'), 'utf8');
   }
-  const url = new URL(key, imageHost.baseURL).href;
+  const imageURL = new URL(key, imageHost.baseURL);
+  if (imageHost.versions?.[key]) imageURL.searchParams.set('v', imageHost.versions[key]);
+  const url = imageURL.href;
   const tag = [...html.matchAll(/<img\b[^>]*>/g)].map(match => match[0]).find(value => value.includes(url));
   assert.ok(tag, `Missing R2 image ${key}`);
   assert.ok(tag.includes(`data-full=${url}`) || tag.includes(`data-full="${url}"`), `Lightbox must use the original image: ${key}`);
@@ -34,6 +36,28 @@ const home = await readFile(path.join(output, 'index.html'), 'utf8');
 const canonical = home.match(/<link\b[^>]*rel=(?:"canonical"|'canonical'|canonical)[^>]*href=(?:"([^"]+)"|'([^']+)'|([^\s>]+))/)?.slice(1).find(Boolean);
 assert.ok(canonical, 'Homepage must have a canonical URL.');
 const site = new URL(canonical);
+for (const entry of await readdir('content/post', { withFileTypes: true })) {
+  if (!entry.isDirectory()) continue;
+  const directory = path.join('content/post', entry.name);
+  let source;
+  try { source = await readFile(path.join(directory, 'index.md'), 'utf8'); } catch { continue; }
+  if (/^draft:\s*true\s*$/m.test(source.split('---', 3)[1] || '')) continue;
+  const slug = source.match(/^slug:\s*["']?([^\s"']+)/m)?.[1];
+  assert.ok(slug, `Missing slug in ${entry.name}`);
+  await stat(path.join(directory, 'index.en.md')).catch(() => { throw new Error(`Missing English translation: ${entry.name}`); });
+  const translations = [
+    ['zh-CN', new URL(`p/${slug}/`, site).href, path.join(output, 'p', slug, 'index.html')],
+    ['en', new URL(`en/p/${slug}/`, site).href, path.join(output, 'en', 'p', slug, 'index.html')],
+  ];
+  for (const [, , filename] of translations) {
+    const html = await readFile(filename, 'utf8');
+    const links = [...html.matchAll(/<link\b[^>]*>/g)].map(match => match[0]);
+    for (const [language, target] of translations) {
+      const lang = new RegExp(`\\bhreflang=(?:"${language}"|'${language}'|${language})(?=[\\s>])`);
+      assert.ok(links.some(link => lang.test(link) && link.includes(target)), `Missing ${language} alternate in ${filename}`);
+    }
+  }
+}
 const failures = [];
 for (const filename of htmlFiles) {
   const html = await readFile(filename, 'utf8');
