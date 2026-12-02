@@ -22,7 +22,7 @@ try {
   const createContext = async options => {
     const context = await browser.newContext(options);
     // Never send local test visits to the real analytics service.
-    await context.route(analyticsScript, route => route.fulfill({ contentType: 'application/javascript', body: '' }));
+    await context.route(analyticsScript, route => route.fulfill({ contentType: 'application/javascript', headers: { 'access-control-allow-origin': '*' }, body: '' }));
     return context;
   };
   const context = await createContext({ viewport: { width: 1440, height: 1000 }, colorScheme: 'light' });

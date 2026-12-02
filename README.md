@@ -86,7 +86,7 @@ git push
 
 工作流读取 Pages 返回的实际 URL，支持自定义域名和 `/blog/` 等项目路径。若使用 HTTPS 的 GitHub OAuth 登录，推送 `.github/workflows/` 需要凭据具有 `workflow` scope；可使用 `gh auth refresh -h github.com -s workflow` 完成授权。
 
-Cloudflare Web Analytics 使用手动安装的站点脚本。GitHub 仓库变量 `CLOUDFLARE_WEB_ANALYTICS_TOKEN` 保存 Cloudflare 提供的公开站点标识；正式发布时工作流将其传给 Hugo，中英文页面都会加载统计脚本。未设置时不加载统计，本地开发、预览和 Pull Request 构建也不会发送访问数据。这个标识会出现在公开网页中，不能用于保存 Cloudflare API 密钥。
+Cloudflare Web Analytics 使用手动安装的站点脚本。GitHub 仓库变量 `CLOUDFLARE_WEB_ANALYTICS_TOKEN` 保存 Cloudflare 提供的公开站点标识；正式发布时工作流将其传给 Hugo，中英文页面都会加载统计脚本。未设置时不加载统计，本地开发、预览和 Pull Request 构建也不会发送访问数据。这个标识会出现在公开网页中，不能用于保存 Cloudflare API 密钥。Cloudflare 中还保留着一份仅适用于代理站点的自动注入配置；当前直连网站的访问量应查看手动添加的站点。以后若启用 Cloudflare 代理，需要检查自动注入设置，避免同时使用两种统计脚本。
 
 自定义域名已在 GitHub Pages 设置中设为 `shukuang.fyi`，`hugo.toml` 的 `baseURL` 使用同一域名。GitHub Actions 发布依赖仓库的 Pages 设置，不读取 `CNAME` 文件。以后更换域名时需要同时更新 Pages 设置、`hugo.toml` 和工作流中的备用地址；构建环境也可以通过 `HUGO_BASEURL` 覆盖站点地址。
 
@@ -109,6 +109,8 @@ GitHub Pages 自行控制 HTTP 缓存头，构建产物中的 `_headers` **只�
 ### Cloudflare DNS 与 CDN
 
 域名 `shukuang.fyi` 使用 Cloudflare 免费 DNS，当前记录均为 **DNS-only（灰云）**，网站由 GitHub Pages 提供，已启用强制 HTTPS。根域名配置 GitHub Pages 官方的 4 条 A 和 4 条 AAAA 记录，`www` 的 CNAME 指向 `n1etzsche0.github.io`。Cloudflare SSL/TLS 预设为 **Full (strict)**，仅在开启代理时生效。
+
+DNSSEC 已在 Cloudflare DNS 发起启用。Cloudflare Registrar 会根据权威服务器发布的 CDS 记录向 `.fyi` 注册局提交 DS，首次提交可能需要一至两天；在此之前状态可能为 `pending`。可以用 `dig +dnssec DS shukuang.fyi` 检查父域的 DS，并用 `dig +dnssec DNSKEY shukuang.fyi @jaime.ns.cloudflare.com` 检查权威服务器的签名密钥；最终还应通过支持 DNSSEC 验证的递归解析器确认签名链。
 
 2026-10-20 对同一批节点完成三轮直连、三轮代理测试，并补做固定 IP、保留域名与有效 TLS 的对照以排除旧 DNS 缓存。固定 IP 对照中的 15 个在线大陆节点，GitHub 成功 12 个、成功请求中位耗时 292 ms；Cloudflare 成功 7 个、中位耗时 958 ms。因此当前保留直连。该结果只代表此次 IPv4 HTTPS 首页请求的样本，不代表全国可用率或完整页面加载时间。原始结果保存在本地 `.artifacts/domain-2026-10-20/`。
 

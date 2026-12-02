@@ -48,7 +48,7 @@
   {{ if $hasRef }}{{ partial "script.html" "js/references.js" }}{{ end }}
   {{ if $encrypted }}{{ partial "script.html" "js/encrypt.js" }}{{ end }}
   {{ if hugo.IsProduction }}{{ with .Site.Params.cloudflareWebAnalyticsToken }}
-  <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon="{{ dict "token" . | jsonify }}"></script>
+  <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon="{{ dict "token" . | jsonify }}"></script>
   {{ end }}{{ end }}
 </body>
 </html>
