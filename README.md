@@ -86,6 +86,8 @@ git push
 
 工作流读取 Pages 返回的实际 URL，支持自定义域名和 `/blog/` 等项目路径。若使用 HTTPS 的 GitHub OAuth 登录，推送 `.github/workflows/` 需要凭据具有 `workflow` scope；可使用 `gh auth refresh -h github.com -s workflow` 完成授权。
 
+Cloudflare Web Analytics 使用手动安装的站点脚本。GitHub 仓库变量 `CLOUDFLARE_WEB_ANALYTICS_TOKEN` 保存 Cloudflare 提供的公开站点标识；正式发布时工作流将其传给 Hugo，中英文页面都会加载统计脚本。未设置时不加载统计，本地开发、预览和 Pull Request 构建也不会发送访问数据。这个标识会出现在公开网页中，不能用于保存 Cloudflare API 密钥。
+
 自定义域名已在 GitHub Pages 设置中设为 `shukuang.fyi`，`hugo.toml` 的 `baseURL` 使用同一域名。GitHub Actions 发布依赖仓库的 Pages 设置，不读取 `CNAME` 文件。以后更换域名时需要同时更新 Pages 设置、`hugo.toml` 和工作流中的备用地址；构建环境也可以通过 `HUGO_BASEURL` 覆盖站点地址。
 
 ## 加载优化

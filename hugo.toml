@@ -99,6 +99,8 @@ disableHugoGeneratorInject = true
   ogLocale = "zh_CN"
   status = "技术、阅读，以及值得记录的事。"
   staleDays = 180
+  # The public Web Analytics site token is supplied by the deployment workflow.
+  cloudflareWebAnalyticsToken = ""
 
   [params.comments]
     repo = "N1etzsche0/N1etzsche0.github.io"

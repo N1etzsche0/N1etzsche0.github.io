@@ -19,6 +19,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Site tokens are public identifiers embedded in published HTML.
+      HUGO_PARAMS_CLOUDFLAREWEBANALYTICSTOKEN: ${{ github.event_name != 'pull_request' && vars.CLOUDFLARE_WEB_ANALYTICS_TOKEN || '' }}
     permissions:
       contents: read
       pages: read

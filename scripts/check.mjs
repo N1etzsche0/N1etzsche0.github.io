@@ -4,6 +4,8 @@ import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 const output = path.resolve(process.env.BLOG_OUTPUT_DIR || 'public');
+const analyticsToken = process.env.HUGO_PARAMS_CLOUDFLAREWEBANALYTICSTOKEN?.trim() || '';
+const analyticsScript = 'https://static.cloudflareinsights.com/beacon.min.js';
 async function files(directory) {
   return (await Promise.all((await readdir(directory, { withFileTypes: true })).map(entry => {
     const filename = path.join(directory, entry.name);
@@ -66,6 +68,11 @@ for (const filename of htmlFiles) {
   assert.ok(/<html\b[^>]*lang=/.test(html), `Missing language in ${relative}`);
   const redirect = /http-equiv=(?:"refresh"|'refresh'|refresh)/i.test(html);
   if (!redirect) assert.ok(html.includes('name=description') || html.includes('name="description"'), `Missing description in ${relative}`);
+  if (!redirect) {
+    const beacons = [...html.matchAll(/<script\b[^>]*>/g)].map(match => match[0]).filter(tag => tag.includes(analyticsScript));
+    assert.equal(beacons.length, analyticsToken ? 1 : 0, `Unexpected Web Analytics scripts in ${relative}`);
+    if (analyticsToken) assert.ok(beacons[0].includes('data-cf-beacon') && beacons[0].includes(analyticsToken), `Incorrect Web Analytics token in ${relative}`);
+  }
   for (const tag of html.matchAll(/<[a-zA-Z][^>]*>/g)) {
     for (const match of tag[0].matchAll(/\b(?:href|src|data-full)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
       const value = match.slice(1).find(value => value !== undefined);
@@ -92,4 +99,4 @@ assert.ok(gzipSync(css).length < 20_000, 'CSS exceeded the 20 kB gzip budget.');
 assert.ok(gzipSync(home).length < 12_000, 'Homepage exceeded the 12 kB gzip budget.');
 assert.ok(!css.toString().includes('url(/fonts/'), 'Fonts must resolve beneath the site base path.');
 console.log(`Checked ${htmlFiles.length} HTML pages: local links, assets, metadata, search index and 404 passed.`);
-console.log(`Homepage ${gzipSync(home).length} B gzip; CSS ${gzipSync(css).length} B gzip; homepage has no external runtime assets.`);
+console.log(`Homepage ${gzipSync(home).length} B gzip; CSS ${gzipSync(css).length} B gzip; Web Analytics ${analyticsToken ? 'enabled' : 'disabled'}.`);

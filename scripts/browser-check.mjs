@@ -9,6 +9,8 @@ let executablePath;
 for (const candidate of candidates) { try { await access(candidate); executablePath = candidate; break; } catch {} }
 if (!executablePath) throw new Error('Set CHROMIUM_PATH to an installed Chromium or Chrome executable.');
 const basePath = process.env.BLOG_BASE_PATH || '/';
+const analyticsToken = process.env.HUGO_PARAMS_CLOUDFLAREWEBANALYTICSTOKEN?.trim() || '';
+const analyticsScript = 'https://static.cloudflareinsights.com/beacon.min.js';
 const paletteSource = await readFile('themes/flavor/assets/scss/_variables.scss', 'utf8');
 const palettes = Object.fromEntries([...paletteSource.matchAll(/html\[data-theme="(light|dark)"\]\s*\{([^}]+)\}/g)].map(([, theme, rules]) => [theme,
   Object.fromEntries([...rules.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]))
@@ -17,7 +19,13 @@ const { server, url } = await serve({ directory: process.env.BLOG_OUTPUT_DIR || 
 let browser;
 try {
   browser = await chromium.launch({ executablePath, headless: true, args: ['--no-sandbox'] });
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: 'light' });
+  const createContext = async options => {
+    const context = await browser.newContext(options);
+    // Never send local test visits to the real analytics service.
+    await context.route(analyticsScript, route => route.fulfill({ contentType: 'application/javascript', body: '' }));
+    return context;
+  };
+  const context = await createContext({ viewport: { width: 1440, height: 1000 }, colorScheme: 'light' });
   // Keep browser checks deterministic while exercising the real integration
   // code, including lazy loading and theme messages sent to the iframe.
   await context.route('https://giscus.app/**', async route => {
@@ -44,6 +52,12 @@ try {
   page.on('request', request => requests.push(request.url()));
   page.on('response', response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
   await page.goto(url, { waitUntil: 'networkidle' });
+  const checkAnalytics = async tab => {
+    const beacon = tab.locator(`script[src="${analyticsScript}"]`);
+    assert.equal(await beacon.count(), analyticsToken ? 1 : 0, 'Web Analytics should follow the build configuration.');
+    if (analyticsToken) assert.equal(JSON.parse(await beacon.getAttribute('data-cf-beacon')).token, analyticsToken);
+  };
+  await checkAnalytics(page);
   assert.equal(await page.locator('#comments').count(), 0, 'The homepage should not load article comments.');
   const checkPalette = async theme => {
     const actual = await page.evaluate(keys => Object.fromEntries(keys.map(key => [key, getComputedStyle(document.documentElement).getPropertyValue(key).trim()])), Object.keys(palettes[theme]));
@@ -62,6 +76,7 @@ try {
   assert.equal(await page.locator('.language-switch').getAttribute('href'), `${basePath}en/`);
   const englishTab = await context.newPage();
   await englishTab.goto(new URL('en/p/alictf-2026-writeup/', url).href, { waitUntil: 'networkidle' });
+  await checkAnalytics(englishTab);
   assert.equal(await englishTab.locator('html').getAttribute('lang'), 'en');
   assert.equal(await englishTab.locator('meta[property="og:locale"]').getAttribute('content'), 'en_US');
   assert.ok((await englishTab.locator('meta[property="og:image"]').getAttribute('content')).endsWith('/social/alictf-2026-writeup.en.png'));
@@ -170,7 +185,7 @@ try {
   await commentTab.goto(new URL('p/qwb-2026-writeup/?giscus=callback', url).href, { waitUntil: 'domcontentloaded' });
   await commentScript.waitFor({ state: 'attached' });
   await commentTab.close();
-  const offlineComments = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const offlineComments = await createContext({ viewport: { width: 390, height: 844 } });
   await offlineComments.route('https://giscus.app/client.js', route => route.abort());
   const offlineTab = await offlineComments.newPage();
   await offlineTab.goto(new URL('p/qwb-2026-writeup/', url).href, { waitUntil: 'domcontentloaded' });
@@ -178,7 +193,7 @@ try {
   await offlineTab.locator('.comments__error').waitFor({ state: 'visible' });
   await offlineComments.close();
   assert.ok(!requests.some(request => request.includes('/pagefind/')), 'Search index loaded before search was opened.');
-  assert.ok(requests.every(request => new URL(request).origin === new URL(url).origin), 'Unexpected external runtime dependency.');
+  assert.ok(requests.every(request => new URL(request).origin === new URL(url).origin || (analyticsToken && request === analyticsScript)), 'Unexpected external runtime dependency.');
   const homeAvatar = await page.locator('.hero__avatar').getAttribute('src');
   assert.ok(homeAvatar.endsWith('/img/avatar.svg'));
   const avatarSvg = await (await page.request.get(new URL(homeAvatar, url).href)).text();
@@ -400,7 +415,7 @@ try {
   const response = await page.goto(new URL('missing-page/', url).href);
   assert.equal(response.status(), 404);
   assert.ok((await page.locator('h1').textContent()).includes('404'));
-  const blocked = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light' });
+  const blocked = await createContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light' });
   await blocked.addInitScript(() => {
     for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(window, name, { get() { throw new DOMException('Storage blocked', 'SecurityError'); } });
   });
@@ -415,7 +430,7 @@ try {
   assert.deepEqual(storageErrors, [], 'Blocked browser storage must not break theme or navigation.');
   await blocked.close();
   for (const language of ['', 'en/']) {
-    const retryContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const retryContext = await createContext({ viewport: { width: 390, height: 844 } });
     let indexRequests = 0;
     await retryContext.route('**/*.pf_meta', route => ++indexRequests === 1 ? route.abort() : route.continue());
     const retryPage = await retryContext.newPage();
@@ -429,7 +444,7 @@ try {
     assert.ok((await recovered.getAttribute('href')).includes(`${basePath}${language}p/alictf-2026-writeup/`), 'Search should recover after a transient index error.');
     await retryContext.close();
   }
-  const moduleRetryContext = await browser.newContext({ viewport: { width: 820, height: 1180 } });
+  const moduleRetryContext = await createContext({ viewport: { width: 820, height: 1180 } });
   let moduleRequests = 0;
   await moduleRetryContext.route('**/pagefind/pagefind.js*', route => ++moduleRequests === 1 ? route.abort() : route.continue());
   const moduleRetryPage = await moduleRetryContext.newPage();
@@ -499,7 +514,7 @@ try {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
   // Exercise native touch gestures on a narrow phone, not just a resized desktop viewport.
-  const phone = await browser.newContext({ viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  const phone = await createContext({ viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
   await phone.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(url).origin });
   const originalScreenshot = await readFile('content/post/qwb-2026-writeup/magic-success.png');
   await phone.route('https://img.shukuang.fyi/**', route => route.fulfill({ status: 200, contentType: 'image/png', body: originalScreenshot }));
@@ -601,7 +616,7 @@ try {
   assert.deepEqual(mobileErrors, [], 'Phone reading interactions should not produce script errors.');
   await phone.close();
 
-  const tablet = await browser.newContext({ viewport: { width: 1366, height: 1024 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  const tablet = await createContext({ viewport: { width: 1366, height: 1024 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   const tabletPage = await tablet.newPage();
   await tabletPage.goto(new URL('p/goad-active-directory-lab/', url).href, { waitUntil: 'domcontentloaded' });
   assert.equal(await tabletPage.locator('#toc-aside').getAttribute('aria-modal'), null, 'A wide tablet should retain the sidebar without covering the article.');
@@ -622,7 +637,7 @@ try {
   await tabletPage.waitForFunction(() => document.querySelector('.toc-branch-toggle')?.getAttribute('aria-expanded') === 'true');
   await tablet.close();
 
-  const large = await browser.newContext({ viewport: { width: 1280, height: 600 }, reducedMotion: 'reduce' });
+  const large = await createContext({ viewport: { width: 1280, height: 600 }, reducedMotion: 'reduce' });
   const portraitOriginal = await readFile('content/post/suctf-2026-su-lightnovel/figure-01.jpeg');
   await large.route('https://img.shukuang.fyi/**', route => {
     const portrait = new URL(route.request().url()).pathname.endsWith('/suctf-2026-su-lightnovel/figure-01.jpeg');
