@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { XMLParser, XMLValidator } from 'fast-xml-parser';
 
 const output = path.resolve(process.env.BLOG_OUTPUT_DIR || 'public');
 const analyticsToken = process.env.HUGO_PARAMS_CLOUDFLAREWEBANALYTICSTOKEN?.trim() || '';
@@ -38,6 +39,40 @@ const home = await readFile(path.join(output, 'index.html'), 'utf8');
 const canonical = home.match(/<link\b[^>]*rel=(?:"canonical"|'canonical'|canonical)[^>]*href=(?:"([^"]+)"|'([^']+)'|([^\s>]+))/)?.slice(1).find(Boolean);
 assert.ok(canonical, 'Homepage must have a canonical URL.');
 const site = new URL(canonical);
+const xmlParser = new XMLParser({
+  ignoreAttributes: false,
+  attributeNamePrefix: '@_',
+  isArray: name => name === 'sitemap' || name === 'url',
+});
+async function readXML(relative) {
+  const xml = await readFile(path.join(output, relative), 'utf8');
+  const validation = XMLValidator.validate(xml);
+  assert.equal(validation, true, `Invalid XML in ${relative}: ${JSON.stringify(validation)}`);
+  return xmlParser.parse(xml);
+}
+const sitemapNamespace = 'http://www.sitemaps.org/schemas/sitemap/0.9';
+const sitemapFiles = [['zh-CN', 'zh/sitemap.xml'], ['en', 'en/sitemap.xml']];
+const sitemapIndex = (await readXML('sitemap.xml')).sitemapindex;
+assert.equal(sitemapIndex?.['@_xmlns'], sitemapNamespace, 'Incorrect sitemap index namespace.');
+assert.deepEqual(new Set(sitemapIndex.sitemap.map(entry => entry.loc)),
+  new Set(sitemapFiles.map(([, relative]) => new URL(relative, site).href)), 'Incorrect child sitemap URLs.');
+const sitemapURLs = new Map();
+for (const [language, relative] of sitemapFiles) {
+  const sitemap = (await readXML(relative)).urlset;
+  assert.equal(sitemap?.['@_xmlns'], sitemapNamespace, `Incorrect sitemap namespace in ${relative}.`);
+  const urls = sitemap.url.map(entry => entry.loc);
+  assert.equal(new Set(urls).size, urls.length, `Duplicate URLs in ${relative}.`);
+  for (const value of urls) {
+    const url = new URL(value);
+    assert.ok(url.origin === site.origin && url.pathname.startsWith(site.pathname), `URL escapes site in ${relative}: ${value}`);
+    let filename = path.join(output, decodeURIComponent(url.pathname.slice(site.pathname.length)));
+    if ((await stat(filename)).isDirectory()) filename = path.join(filename, 'index.html');
+    await stat(filename);
+  }
+  sitemapURLs.set(language, new Set(urls));
+}
+const robots = await readFile(path.join(output, 'robots.txt'), 'utf8');
+assert.ok(robots.split(/\r?\n/).includes(`Sitemap: ${new URL('sitemap.xml', site).href}`), 'robots.txt must advertise the sitemap index.');
 for (const entry of await readdir('content/post', { withFileTypes: true })) {
   if (!entry.isDirectory()) continue;
   const directory = path.join('content/post', entry.name);
@@ -51,7 +86,8 @@ for (const entry of await readdir('content/post', { withFileTypes: true })) {
     ['zh-CN', new URL(`p/${slug}/`, site).href, path.join(output, 'p', slug, 'index.html')],
     ['en', new URL(`en/p/${slug}/`, site).href, path.join(output, 'en', 'p', slug, 'index.html')],
   ];
-  for (const [, , filename] of translations) {
+  for (const [language, target, filename] of translations) {
+    assert.ok(sitemapURLs.get(language).has(target), `Missing ${language} article in sitemap: ${target}`);
     const html = await readFile(filename, 'utf8');
     const links = [...html.matchAll(/<link\b[^>]*>/g)].map(match => match[0]);
     for (const [language, target] of translations) {
@@ -99,4 +135,5 @@ assert.ok(gzipSync(css).length < 20_000, 'CSS exceeded the 20 kB gzip budget.');
 assert.ok(gzipSync(home).length < 12_000, 'Homepage exceeded the 12 kB gzip budget.');
 assert.ok(!css.toString().includes('url(/fonts/'), 'Fonts must resolve beneath the site base path.');
 console.log(`Checked ${htmlFiles.length} HTML pages: local links, assets, metadata, search index and 404 passed.`);
+console.log('Sitemap index, multilingual sitemaps, published article URLs and robots.txt passed.');
 console.log(`Homepage ${gzipSync(home).length} B gzip; CSS ${gzipSync(css).length} B gzip; Web Analytics ${analyticsToken ? 'enabled' : 'disabled'}.`);
