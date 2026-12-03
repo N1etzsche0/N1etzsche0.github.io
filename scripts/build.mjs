@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { access, mkdir, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ensureHugo, root } from './setup-hugo.mjs';
 
@@ -18,6 +18,8 @@ if (inputURL) {
 if (process.env.BLOG_OUTPUT_DIR) options.push('--destination', path.resolve(process.env.BLOG_OUTPUT_DIR));
 const output = process.env.BLOG_OUTPUT_DIR ? path.resolve(process.env.BLOG_OUTPUT_DIR) : path.join(root, 'public');
 execFileSync(await ensureHugo(), options, { cwd: root, stdio: 'inherit' });
+// A root-level URL gives the Chinese sitemap scope over the entire site.
+await copyFile(path.join(output, 'zh', 'sitemap.xml'), path.join(output, 'sitemap-zh.xml'));
 const pagefind = path.join(root, 'node_modules/pagefind/lib/runner/bin.cjs');
 execFileSync(process.execPath, [pagefind, '--site', output], { cwd: root, stdio: 'inherit' });
 await mkdir(output, { recursive: true });

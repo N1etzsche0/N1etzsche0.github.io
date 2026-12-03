@@ -80,6 +80,8 @@ for (const [language, relative] of sitemapFiles) {
   }
   sitemapURLs.set(language, new Set(urls));
 }
+assert.equal(await readFile(path.join(output, 'sitemap-zh.xml'), 'utf8'),
+  await readFile(path.join(output, 'zh', 'sitemap.xml'), 'utf8'), 'Root Chinese sitemap must match the generated Chinese sitemap.');
 const robots = await readFile(path.join(output, 'robots.txt'), 'utf8');
 assert.ok(robots.split(/\r?\n/).includes(`Sitemap: ${new URL('sitemap.xml', site).href}`), 'robots.txt must advertise the sitemap index.');
 for (const entry of await readdir('content/post', { withFileTypes: true })) {
