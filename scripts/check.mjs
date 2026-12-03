@@ -14,13 +14,15 @@ async function files(directory) {
   }))).flat();
 }
 const all = await files(output);
-const googleVerificationFiles = (await readdir('static')).filter(name => /^google[0-9a-f]{16}\.html$/i.test(name));
+const verificationFiles = (await readdir('static')).filter(name =>
+  /^google[0-9a-f]{16}\.html$/i.test(name) || /^baidu_verify_codeva-[a-z0-9]+\.html$/i.test(name));
 const htmlFiles = all.filter(filename => filename.endsWith('.html') &&
-  !(path.dirname(filename) === output && googleVerificationFiles.includes(path.basename(filename))));
-for (const name of googleVerificationFiles) {
+  !(path.dirname(filename) === output && verificationFiles.includes(path.basename(filename))));
+for (const name of verificationFiles) {
   const source = await readFile(path.join('static', name), 'utf8');
-  assert.equal(source.trim(), `google-site-verification: ${name}`, `Invalid Google verification file ${name}.`);
-  assert.equal(await readFile(path.join(output, name), 'utf8'), source, `Google verification file was not copied intact: ${name}`);
+  assert.ok(source.trim(), `Empty verification file ${name}.`);
+  if (/^google/i.test(name)) assert.equal(source.trim(), `google-site-verification: ${name}`, `Invalid Google verification file ${name}.`);
+  assert.equal(await readFile(path.join(output, name), 'utf8'), source, `Verification file was not copied intact: ${name}`);
 }
 const imageHost = JSON.parse(await readFile('data/image_host.json', 'utf8'));
 for (const key of imageHost.images) {
