@@ -75,31 +75,27 @@
   .year-nav a:first-child { margin-left: -12px; }
 }
 
-.archives-page .collection__header, .links-page .collection__header { border: 0; }
-.artwork--panorama { display: block; position: relative; height: clamp(160px, 23vw, 238px); }
-.artwork--panorama img { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: 14px; }
-.archives-page .artwork img { object-position: 60% 18%; }
-
-.gallery-page section { margin-top: 32px; }
-.gallery-page h2 { color: var(--ink); font-size: 1.375rem; font-weight: 650; margin-bottom: 18px; }
-.gallery-grid { display: grid; gap: 22px 16px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.gallery-grid .is-wide { grid-column: 1 / -1; }
-.gallery-grid__item { color: var(--second); font-size: 0.9375rem; }
-.gallery-grid__item img { display: block; width: 100%; height: auto; border-radius: 12px; background: var(--tag-bg); }
-.gallery-grid__item span { display: block; margin-top: 8px; }
-.gallery-grid__item:hover { color: var(--accent); }
-.gallery-grid__item:hover img { outline: 2px solid var(--sunset); outline-offset: 2px; }
-@media (max-width: 700px) {
-  .gallery-grid { gap: 18px 10px; grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .gallery-grid__item { grid-column: span 2; font-size: 0.875rem; }
-  .gallery-grid__item:nth-child(2), .gallery-grid__item:nth-child(3) { grid-column: span 3; }
-  .gallery-grid__item img { border-radius: 8px; }
-  .gallery-page section { margin-top: 24px; }
-  .gallery-page h2 { font-size: 1.1875rem; margin-bottom: 12px; }
+/* Keep both figures and the open space between them at every screen size. */
+:is(.archives-page, .links-page, .tags-page) .collection__header { border: 0; }
+.artwork--panorama { display: block; position: relative; }
+.artwork--panorama img { display: block; width: 100%; height: auto; border-radius: 14px; }
+.about-page .artwork { margin-top: 22px; }
+.categories-page .artwork { width: min(75vw, 320px); margin: 28px auto 0; }
+@media (min-width: 700px) {
+  .categories-page { display: grid; grid-template-columns: minmax(0, 1fr) 320px; column-gap: 48px; align-items: start; }
+  .categories-page .collection__header { grid-column: 1 / -1; }
+  .categories-page .artwork { grid-area: 2 / 2; }
+  .categories-page .topic-list { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .artwork--panorama img { border-radius: 10px; }
+  .artwork--panorama svg { width: 28px; height: 28px; padding: 6px; bottom: 6px; right: 6px; }
+  .about-page .artwork img { aspect-ratio: 2.45; object-fit: cover; object-position: 41% center; }
 }
 
 /* The guestbook keeps its handwriting. Grid tracks reflow without measuring each name. */
 .links-page .artwork { margin-bottom: 28px; }
+.links-page .artwork img { height: clamp(160px, 23vw, 238px); object-fit: cover; }
 .links-page .collection__header p { text-wrap: pretty; }
 [data-theme="dark"] .link-spot__name,
 [data-theme="dark"] .link-spot__note-name { color: color-mix(in srgb, var(--ink) 36%, white); }

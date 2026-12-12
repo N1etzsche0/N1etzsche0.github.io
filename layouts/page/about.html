@@ -16,6 +16,7 @@
   <article class="about-page__content">
     <header class="about-page__header">
       <h1>{{ .Title }}</h1>
+      {{ partial "artwork.html" (dict "image" (resources.Get "img/artwork/makima.webp") "sizes" "(max-width: 600px) 113vw, (max-width: 768px) 94vw, (max-width: 1088px) calc(100vw - 328px), 760px" "zh" "《电锯人》同人插画，电影院里的玛奇玛" "en" "Chainsaw Man fan art · Makima at the cinema") }}
     </header>
     <div class="article-content">{{ .Content }}</div>
     <a class="text-link about-page__more" href="{{ "archives/" | relLangURL }}">{{ if eq .Language.Lang "en" }}Explore the archive{{ else }}看看我的记录{{ end }} {{ partial "journal-icon.html" "arrow" }}</a>

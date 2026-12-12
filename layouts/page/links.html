@@ -4,7 +4,7 @@
     <h1>{{ .Title }}</h1>
     {{ .Content }}
   </header>
-  {{ partial "artwork.html" (dict "image" (resources.Get "img/artwork/chainsaw.webp") "zh" "《电锯人》同人插画，夕阳下的电次和波奇塔" "en" "Chainsaw Man fan art · Denji and Pochita at sunset") }}
+  {{ partial "artwork.html" (dict "image" (resources.Get "img/artwork/chainsaw.webp") "sizes" "(max-width: 510px) 480px, (max-width: 1088px) 94vw, 1024px" "zh" "《电锯人》同人插画，夕阳下的电次和波奇塔" "en" "Chainsaw Man fan art · Denji and Pochita at sunset") }}
 
   {{ $friends := hugo.Data.friends }}
   {{ $preferredGroups := slice "Team" "Links" }}

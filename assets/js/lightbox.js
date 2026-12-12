@@ -1,14 +1,14 @@
 (() => {
   const english = document.documentElement.lang.toLowerCase().startsWith('en');
   const text = english ? {
-    gallery: 'Swipe to browse · pinch to zoom',
+    swipe: 'Swipe to browse · pinch to zoom',
     previous: 'Previous image', next: 'Next image',
     viewer: 'Image viewer', image: 'Image', open: 'Open image', close: 'Close image viewer',
     smaller: 'Zoom out', larger: 'Zoom in', fit: 'Fit', reset: 'Fit image to screen', original: 'Open original image',
     viewport: 'Scroll or drag to explore the image', loading: 'Loading image…', error: 'Image could not be loaded.',
     touch: 'Pinch to zoom · drag to explore', mouse: 'Double-click or use + / − to zoom · drag to explore'
   } : {
-    gallery: '左右滑动翻页 · 双指缩放',
+    swipe: '左右滑动翻页 · 双指缩放',
     previous: '上一张图片', next: '下一张图片',
     viewer: '图片查看器', image: '图片', open: '查看大图', close: '关闭图片查看器',
     smaller: '缩小图片', larger: '放大图片', fit: '适屏', reset: '图片适应屏幕', original: '查看原图',
@@ -123,13 +123,10 @@
 
   function openImage(target) {
     source = target;
-    const gallery = target.closest('.gallery-page');
-    if (gallery) items = [...gallery.querySelectorAll('a[data-artwork]')];
-    else if (target.dataset.artwork) items = [target];
-    else items = [...document.querySelectorAll('.article-content img[data-image-viewer]')];
+    items = target.dataset.artwork ? [target] : [...document.querySelectorAll('.article-content img[data-image-viewer]')];
     index = items.indexOf(target);
     pager.hidden = items.length < 2;
-    hint.textContent = matchMedia('(pointer: coarse)').matches ? (pager.hidden ? text.touch : text.gallery) : text.mouse;
+    hint.textContent = matchMedia('(pointer: coarse)').matches ? (pager.hidden ? text.touch : text.swipe) : text.mouse;
     document.documentElement.classList.add('image-lightbox-open');
     document.body.classList.add('image-lightbox-open');
     displayImage(0);

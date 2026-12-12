@@ -2,7 +2,7 @@
 {{- $isTags := eq .Data.Plural "tags" -}}
 {{- $terms := .Data.Terms.ByCount -}}
 {{- $en := eq .Lang "en" -}}
-<div class="container collection">
+<div class="container collection {{ if $isTags }}tags-page{{ else }}categories-page{{ end }}">
   <header class="collection__header">
     <h1>{{ partial "page-title.html" . }}</h1>
     <span>{{ T (cond $isTags "tag-count" "category-count") (len $terms) }}</span>
@@ -12,6 +12,9 @@
       <a class="text-link" href="{{ "tags/" | relLangURL }}">{{ if $en }}Tags{{ else }}按标签浏览{{ end }} {{ partial "journal-icon.html" "arrow" }}</a>
     {{ end }}
   </header>
+  {{ if $isTags }}
+    {{ partial "artwork.html" (dict "image" (resources.Get "img/artwork/horsemen.webp") "zh" "《电锯人》同人插画，暮色中的四骑士" "en" "Chainsaw Man fan art · The Four Horsemen at dusk") }}
+  {{ end }}
   <ul class="topic-list">
     {{ range $terms }}
     <li>
@@ -23,5 +26,8 @@
     </li>
     {{ end }}
   </ul>
+  {{ if not $isTags }}
+    {{ partial "artwork.html" (dict "image" (resources.Get "img/artwork/reze.webp") "sizes" "(max-width: 480px) 75vw, 320px" "zh" "《电锯人》同人插画，烟花下的蕾塞" "en" "Chainsaw Man fan art · Reze beneath the fireworks") }}
+  {{ end }}
 </div>
 {{ end }}

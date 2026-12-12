@@ -344,7 +344,7 @@ try {
   assert.equal(await page.locator('#search-input').evaluate(element => element === document.activeElement), true);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.read').evaluate(element => element.inert), false);
-  for (const route of ['archives/', 'tags/', 'gallery/', 'links/', 'about/']) {
+  for (const route of ['archives/', 'tags/', 'links/', 'about/']) {
     assert.equal((await page.goto(new URL(route, url).href, { waitUntil: 'networkidle' })).status(), 200);
     assert.ok((await page.locator('h1').first().textContent()).trim());
   }
@@ -567,11 +567,22 @@ try {
     if (index) assert.ok(branch.top >= branches[index - 1].bottom - 1, 'Directory toggle touch targets must not overlap.');
   }
   await mobile.locator('#toc-close').tap();
-  const gallery = mobile.locator('.article-content img[data-image-viewer]');
-  await gallery.first().tap();
+  const client = await phone.newCDPSession(mobile);
+  const touch = (type, points) => client.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  const swipe = async (x1, y1, x2, y2) => {
+    await touch('touchStart', [[x1, y1]]);
+    for (const fraction of [1 / 3, 2 / 3, 1]) await touch('touchMove', [[x1 + (x2 - x1) * fraction, y1 + (y2 - y1) * fraction]]);
+    await touch('touchEnd', []);
+    await mobile.waitForTimeout(350);
+  };
+  const articleImages = mobile.locator('.article-content img[data-image-viewer]');
+  const [firstImage, secondImage] = await articleImages.evaluateAll(images => images.slice(0, 2).map(img => img.dataset.full));
+  assert.ok(firstImage && secondImage && firstImage !== secondImage, 'Image navigation needs two distinct article images.');
+  await articleImages.first().tap();
+  const viewer = mobile.locator('.image-lightbox');
   const checkViewerControls = async count => {
     const controls = mobile.locator('.image-lightbox__controls:visible');
-    assert.equal(await controls.count(), count, 'Only galleries should have pagination controls.');
+    assert.equal(await controls.count(), count, 'Only articles with multiple images should have pagination controls.');
     assert.ok(await controls.evaluateAll(groups => groups.every(group => {
       const rect = group.getBoundingClientRect();
       return rect.left >= 0 && rect.right <= innerWidth;
@@ -579,13 +590,22 @@ try {
   };
   await checkViewerControls(2);
   const displayed = mobile.locator('.image-lightbox__image');
-  for (const [key, index] of [['ArrowRight', 1], ['ArrowLeft', 0]]) {
+  for (const [key, expected] of [['ArrowRight', secondImage], ['ArrowLeft', firstImage]]) {
     await mobile.keyboard.press(key);
     await displayed.evaluate(image => image.decode());
-    const expected = await gallery.nth(index).getAttribute('data-full');
     assert.equal(await displayed.getAttribute('src'), expected, `${key} should show the corresponding full-size image.`);
     assert.equal(await mobile.locator('.image-lightbox__original').getAttribute('href'), expected);
   }
+  await swipe(240, 350, 80, 350);
+  await displayed.evaluate(image => image.decode());
+  assert.equal(await displayed.getAttribute('src'), secondImage, 'Swipe should show the next full-size article image.');
+  await viewer.locator('.image-lightbox__larger').tap();
+  assert.equal(await viewer.locator('.image-lightbox__reset').textContent(), '150%', 'Zoom should respond immediately after switching images.');
+  await swipe(80, 350, 240, 350);
+  assert.equal(await displayed.getAttribute('src'), secondImage, 'Dragging a zoomed image should not change images.');
+  await viewer.locator('.image-lightbox__reset').tap();
+  await swipe(80, 350, 240, 350);
+  assert.equal(await displayed.getAttribute('src'), firstImage);
   await mobile.keyboard.press('Escape');
   await mobile.setViewportSize({ width: 375, height: 812 });
   await mobile.goto(new URL('p/qwb-2026-writeup/', url).href, { waitUntil: 'domcontentloaded' });
@@ -601,14 +621,6 @@ try {
   });
   const mobileBlock = mobile.locator('.highlight').filter({ has: mobile.locator('.code-fold') }).first();
   const mobileCode = mobileBlock.locator('pre');
-  const client = await phone.newCDPSession(mobile);
-  const touch = (type, points) => client.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
-  const swipe = async (x1, y1, x2, y2) => {
-    await touch('touchStart', [[x1, y1]]);
-    for (const fraction of [1 / 3, 2 / 3, 1]) await touch('touchMove', [[x1 + (x2 - x1) * fraction, y1 + (y2 - y1) * fraction]]);
-    await touch('touchEnd', []);
-    await mobile.waitForTimeout(350);
-  };
   await mobileCode.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
   let rect = await mobileCode.boundingBox();
   let previous = await mobile.evaluate(() => scrollY);
@@ -635,7 +647,6 @@ try {
   const mobileImage = mobile.locator('.article-content img').first();
   const imageUrl = await mobileImage.getAttribute('data-full');
   await mobileImage.tap();
-  const viewer = mobile.locator('.image-lightbox');
   const viewport = viewer.locator('.image-lightbox__viewport');
   await viewer.locator('img').evaluate(image => image.decode());
   assert.equal(await viewer.getAttribute('open'), '');
@@ -675,26 +686,6 @@ try {
   await mobile.locator('.article-content img').first().tap();
   await checkViewerControls(1);
   await mobile.locator('.image-lightbox__close').tap();
-  await mobile.setViewportSize({ width: 390, height: 844 });
-  await mobile.goto(new URL('gallery/', url).href);
-  const portraits = mobile.locator('.gallery-grid__item');
-  const makima = portraits.filter({ hasText: '玛奇玛' });
-  const reze = portraits.filter({ hasText: '蕾塞' });
-  const makimaURL = await makima.evaluate(link => link.href);
-  const rezeURL = await reze.evaluate(link => link.href);
-  await makima.tap();
-  await displayed.evaluate(image => image.decode());
-  await swipe(285, 350, 95, 350);
-  await displayed.evaluate(image => image.decode());
-  assert.equal(await displayed.getAttribute('src'), rezeURL, 'Swipe should show the next full-size artwork.');
-  await viewer.locator('.image-lightbox__larger').tap();
-  assert.equal(await viewer.locator('.image-lightbox__reset').textContent(), '150%', 'Zoom should respond immediately after switching images.');
-  await swipe(100, 350, 280, 350);
-  assert.equal(await displayed.getAttribute('src'), rezeURL, 'Dragging a zoomed image should not change artwork.');
-  await viewer.locator('.image-lightbox__reset').tap();
-  await swipe(100, 350, 280, 350);
-  assert.equal(await displayed.getAttribute('src'), makimaURL);
-  await viewer.locator('.image-lightbox__close').tap();
   assert.deepEqual(mobileErrors, [], 'Phone reading interactions should not produce script errors.');
   await phone.close();
 

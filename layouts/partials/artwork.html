@@ -1,10 +1,17 @@
 {{- $en := eq site.Language.Lang "en" -}}
 {{- $action := cond $en "View full illustration" "查看完整插画" -}}
 {{- $caption := cond $en .en .zh -}}
-<a class="artwork{{ with .theme }} artwork--{{ . }}{{ else }} artwork--panorama{{ end }}" href="{{ .image.RelPermalink }}" data-artwork="{{ $caption }}" aria-label="{{ $action }} · {{ $caption }}" title="{{ $action }}">
+{{- $version := "" -}}
+{{- if not .theme }}{{ $version = printf "?v=%.12s" (sha256 .image.Content) }}{{ end -}}
+<a class="artwork{{ with .theme }} artwork--{{ . }}{{ else }} artwork--panorama{{ end }}" href="{{ .image.RelPermalink }}{{ $version }}" data-artwork="{{ $caption }}" aria-label="{{ $action }} · {{ $caption }}" title="{{ $action }}">
   {{- if not .theme -}}
-    {{- $preview := resources.Get (printf "img/artwork/small/%s" (path.Base .image.Name)) -}}
-    <img src="{{ $preview.RelPermalink }}" srcset="{{ $preview.RelPermalink }} {{ $preview.Width }}w, {{ .image.RelPermalink }} {{ .image.Width }}w" sizes="(max-width: 500px) 500px, (max-width: 1088px) 94vw, 1024px" width="{{ .image.Width }}" height="{{ .image.Height }}" alt="{{ $caption }}" decoding="async" fetchpriority="high">
+    {{- $name := path.Base .image.Name -}}
+    {{- $thumb := resources.Get (printf "img/artwork/thumbs/%s" $name) -}}
+    {{- $preview := resources.Get (printf "img/artwork/small/%s" $name) -}}
+    <img src="{{ $preview.RelPermalink }}{{ $version }}"
+      srcset="{{ $thumb.RelPermalink }}{{ $version }} {{ $thumb.Width }}w, {{ $preview.RelPermalink }}{{ $version }} {{ $preview.Width }}w, {{ .image.RelPermalink }}{{ $version }} {{ .image.Width }}w"
+      sizes="{{ .sizes | default "(max-width: 1088px) 94vw, 1024px" }}"
+      width="{{ .image.Width }}" height="{{ .image.Height }}" alt="{{ $caption }}" decoding="async" fetchpriority="high">
   {{- end -}}
   <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"/></svg>
 </a>

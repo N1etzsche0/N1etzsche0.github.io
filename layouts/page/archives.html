@@ -12,7 +12,7 @@
     </nav>
     {{ end }}
   </header>
-  {{ partial "artwork.html" (dict "image" (resources.Get "img/artwork/vagabond.webp") "zh" "《浪客行》同人插画，宫本武藏远眺秋山" "en" "Vagabond fan art · Musashi gazing at the autumn hills") }}
+  {{ partial "artwork.html" (dict "image" (resources.Get "img/artwork/vagabond.webp") "zh" "《浪客行》水墨同人插画，宫本武藏与佐佐木小次郎隔岸相望" "en" "Vagabond in ink · Miyamoto Musashi and Sasaki Kojiro by the sea") }}
   {{ range $years }}
   <section class="year-group" aria-labelledby="year-{{ .Key }}">
     <h2 id="year-{{ .Key }}">{{ .Key }} <small>{{ T "post-count" (len .Pages) }}</small></h2>

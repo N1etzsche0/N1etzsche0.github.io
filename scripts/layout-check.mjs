@@ -8,13 +8,14 @@ let executablePath;
 for (const candidate of candidates) { try { await access(candidate); executablePath = candidate; break; } catch {} }
 if (!executablePath) throw new Error('Set CHROMIUM_PATH to an installed Chromium or Chrome executable.');
 
-const pages = ['home', 'archives', 'tags', 'tag', 'categories', 'gallery', 'links', 'about', '404'];
+const pages = ['home', 'archives', 'tags', 'tag', 'categories', 'links', 'about', '404'];
 const layouts = [
   { width: 320, height: 640, theme: 'dark', routes: pages },
-  { width: 390, height: 844, dpr: 3, theme: 'light', routes: ['home', 'archives', 'gallery', 'links'] },
+  { width: 375, height: 812, dpr: 3, theme: 'dark', routes: ['about', 'links'] },
+  { width: 390, height: 844, dpr: 3, theme: 'light', routes: ['home', 'archives', 'tags', 'categories', 'links', 'about'] },
   { width: 768, height: 1024, theme: 'light', routes: ['home', 'tags', 'tag'] },
-  { width: 820, height: 980, theme: 'dark', routes: ['home', 'archives', 'gallery', 'links'] },
-  { width: 1280, height: 900, dpr: 2, theme: 'dark', routes: ['home', 'gallery', 'about'] },
+  { width: 820, height: 980, theme: 'dark', routes: ['home', 'archives', 'tags', 'links', 'about'] },
+  { width: 1280, height: 900, dpr: 2, theme: 'dark', routes: ['home', 'archives', 'about'] },
   { width: 1440, height: 1000, theme: 'light', routes: pages },
 ];
 
@@ -27,6 +28,16 @@ function inspectLayout({ lang, name, root, theme }) {
   check(html.dataset.theme === theme, 'Wrong theme');
   check(document.querySelector('main h1')?.innerText.trim(), 'Missing main heading');
   check(html.scrollWidth <= innerWidth, 'Horizontal page overflow');
+  check(!document.querySelector('#nav-links a[href$="/gallery/"]'), 'Removed gallery is still in navigation');
+  const artwork = document.querySelector('.artwork img')?.alt || '';
+  if (name === 'archives') {
+    const names = lang === 'zh' ? ['宫本武藏', '佐佐木小次郎'] : ['Musashi', 'Kojiro'];
+    check(names.every(person => artwork.includes(person)), 'Archive artwork should describe both characters');
+  }
+  if (name === 'about') {
+    const scene = lang === 'zh' ? ['玛奇玛', '电影院'] : ['Makima', 'cinema'];
+    check(scene.every(word => artwork.includes(word)), 'About artwork should describe Makima at the cinema');
+  }
   if (name !== '404' && name !== 'categories') {
     const current = document.querySelectorAll('#nav-links [aria-current]');
     const path = name === 'tag' ? root + 'tags/' : location.pathname;
@@ -36,7 +47,7 @@ function inspectLayout({ lang, name, root, theme }) {
   }
   const boxes = ['.navbar__brand', '.navbar__right', '#nav-links a', 'main h1', '.hero', '.hero__bio',
     '.post-list__item', '.post-list__title', '.post-list__cover', '.archives-list__title',
-    '.topic-list a', '.gallery-grid__item', '.link-spot__name', '.about-page__content', '.site-footer .container'];
+    '.topic-list a', '.artwork img', '.link-spot__name', '.about-page__content', '.site-footer .container'];
   for (const element of document.querySelectorAll(boxes.join(','))) {
     const { left, right } = element.getBoundingClientRect();
     const label = element.className || element.tagName;
@@ -54,18 +65,6 @@ function inspectLayout({ lang, name, root, theme }) {
 async function inspectArtwork({ loaded, theme, covers = true }) {
   const issues = [];
   const hero = document.querySelector('.hero');
-  const style = getComputedStyle(hero);
-  const scene = key => {
-    const path = style.getPropertyValue(key).match(/url\(["']?([^"')]+)/)[1];
-    return new URL(path, location.href).href;
-  };
-  const choices = ['--day', '--night', '--day-hd', '--night-hd'].map(scene);
-  const selected = loaded.filter(src => choices.includes(src));
-  const expected = scene((theme === 'light' ? '--day' : '--night') + (devicePixelRatio > 1 ? '-hd' : ''));
-  if (selected.length !== 1 || selected[0] !== expected || !style.backgroundImage.includes(expected)) {
-    issues.push(`expected only ${expected}, loaded ${selected.join(', ')}`);
-  }
-
   // A standalone image reports the actual pixels before srcset density correction.
   async function checkPixels(src, width, height) {
     if (new URL(src).origin !== location.origin || !width || !height) {
@@ -79,14 +78,29 @@ async function inspectArtwork({ loaded, theme, covers = true }) {
       issues.push(`${src} undersized for ${width}×${height} at ${devicePixelRatio}x`);
     }
   }
-  const width = style.backgroundSize.includes('max(') ? Math.max(hero.clientWidth * 0.78, 550) : hero.clientWidth;
-  if (selected.length === 1) await checkPixels(selected[0], width, hero.clientHeight);
+
+  if (hero) {
+    const style = getComputedStyle(hero);
+    const scene = key => {
+      const path = style.getPropertyValue(key).match(/url\(["']?([^"')]+)/)[1];
+      return new URL(path, location.href).href;
+    };
+    const choices = ['--day', '--night', '--day-hd', '--night-hd'].map(scene);
+    const selected = loaded.filter(src => choices.includes(src));
+    const expected = scene((theme === 'light' ? '--day' : '--night') + (devicePixelRatio > 1 ? '-hd' : ''));
+    if (selected.length !== 1 || selected[0] !== expected || !style.backgroundImage.includes(expected)) {
+      issues.push(`expected only ${expected}, loaded ${selected.join(', ')}`);
+    }
+    const width = style.backgroundSize.includes('max(') ? Math.max(hero.clientWidth * 0.78, 550) : hero.clientWidth;
+    if (selected.length === 1) await checkPixels(selected[0], width, hero.clientHeight);
+  }
   if (covers) {
-    const images = [...document.querySelectorAll('.post-list__cover img')];
-    if (!images.length) issues.push('missing post artwork');
+    const images = [...document.querySelectorAll(hero ? '.post-list__cover img' : '.artwork img')];
+    if (!images.length) issues.push('missing artwork');
     await Promise.all(images.map(async img => {
       img.loading = 'eager';
       await img.decode();
+      if (!hero && !img.alt) issues.push('missing illustration description');
       const { width, height } = img.getBoundingClientRect();
       await checkPixels(img.currentSrc, width, height);
     }));
@@ -94,7 +108,7 @@ async function inspectArtwork({ loaded, theme, covers = true }) {
   return issues;
 }
 
-async function checkViewer(page, label) {
+async function checkViewer(page, label, name) {
   const open = page.locator('a[data-artwork]:visible');
   assert.equal(await open.count(), 1, label);
   const source = await open.evaluate(link => link.href);
@@ -102,10 +116,14 @@ async function checkViewer(page, label) {
   const viewer = page.locator('.image-lightbox[open]');
   const dimensions = await viewer.locator('img').evaluate(async img => {
     await img.decode();
-    return { url: img.currentSrc, width: img.naturalWidth };
+    return { url: img.currentSrc, width: img.naturalWidth, height: img.naturalHeight };
   });
   assert.equal(dimensions.url, source, label);
-  assert.ok(dimensions.width >= 2048, label + ' full-size illustration is too small');
+  if (name === 'categories') {
+    assert.ok(dimensions.width >= 1122 && dimensions.height >= 1402, label + ' portrait is too small');
+  } else {
+    assert.ok(dimensions.width >= 2048, label + ' full-size illustration is too small');
+  }
   assert.ok(await viewer.locator('.image-lightbox__pager').isHidden(), label);
   await page.keyboard.press('Escape');
   await page.waitForSelector('a[data-artwork]:focus', { timeout: 3000 });
@@ -145,21 +163,13 @@ try {
           assert.ok(paths.tag, `${label} needs a link to a tag`);
         }
         const issues = [];
-        const snapshot = name === 'home' ? [320, 390, 1280, 1440].includes(width) : lang === 'zh' && [390, 1440].includes(width);
+        const snapshot = name === 'home' ? [320, 390, 1280, 1440].includes(width) : lang === 'zh' && [390, 1280, 1440].includes(width);
         const capture = id => page.screenshot({ path: `.artifacts/design/${id}.png`, scale: 'css' });
-        if (name === 'home') issues.push(...await page.evaluate(inspectArtwork, { loaded: [...loaded], theme }));
-        if (['archives', 'links', 'gallery'].includes(name)) {
-          const images = page.locator('.artwork img');
-          assert.ok(await images.count() > 0, label);
-          await images.evaluateAll(list => Promise.all(list.map(async img => {
-            img.loading = 'eager';
-            await img.decode();
-            if (!img.naturalWidth || !img.alt) throw new Error('Missing artwork or description');
-          })));
-        }
-        if (snapshot || (name === 'gallery' && lang === 'zh' && width === 1280)) await capture(label);
-        if (['home', 'links', 'archives'].includes(name) && [390, 1440].includes(width)) {
-          await checkViewer(page, label);
+        const hasBanner = ['archives', 'tags', 'categories', 'links', 'about'].includes(name);
+        if (name === 'home' || hasBanner) issues.push(...await page.evaluate(inspectArtwork, { loaded: [...loaded], theme }));
+        if (snapshot) await capture(label);
+        if ((name === 'home' || hasBanner) && [390, 1280, 1440].includes(width)) {
+          await checkViewer(page, label, name);
         }
         if (name === 'home' && lang === 'zh' && [390, 1280, 1440].includes(width)) {
           const other = theme === 'light' ? 'dark' : 'light';

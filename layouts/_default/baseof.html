@@ -13,7 +13,7 @@
   <main class="site-content" id="main-content" tabindex="-1">
     {{- block "main" . }}{{ end -}}
   </main>
-  {{ partialCached "footer.html" . .Lang .Layout }}
+  {{ partialCached "footer.html" . .Lang .Layout .Kind }}
   {{ partialCached "search-overlay.html" . .Lang }}
   {{ if and .IsHome .Site.Params.typewriter.enabled }}
   <script>
@@ -44,7 +44,7 @@
   {{ if $hasTOC }}{{ partial "script.html" "js/toc.js" }}{{ end }}
   {{ if and .IsPage (eq .Section "post") }}{{ partial "script.html" "js/article.js" }}{{ end }}
   {{ if and .IsPage (eq .Section "post") (not $encrypted) .Site.Params.comments.repo }}{{ partial "script.html" "js/comments.js" }}{{ end }}
-  {{ if or $hasImg .IsHome (in (slice "archives" "links" "gallery") .Layout) }}{{ partial "script.html" "js/lightbox.js" }}{{ end }}
+  {{ if or $hasImg .IsHome (eq .Kind "taxonomy") (in (slice "archives" "links" "about") .Layout) }}{{ partial "script.html" "js/lightbox.js" }}{{ end }}
   {{ if $hasRef }}{{ partial "script.html" "js/references.js" }}{{ end }}
   {{ if $encrypted }}{{ partial "script.html" "js/encrypt.js" }}{{ end }}
   {{ if hugo.IsProduction }}{{ with .Site.Params.cloudflareWebAnalyticsToken }}
