@@ -9,110 +9,121 @@
 {{- end -}}
 {{- $hasTOC = or $hasTOC $encrypted -}}{{/* Encrypted posts still render the TOC shell; JS fills it after decrypt. */}}
 {{- if $encrypted -}}{{- partial "publish-encrypted-images.html" . -}}{{- end -}}
-<div class="read">
-  <div class="read__main">
-  <header class="post-single__header">
-    <h1 class="post-single__title" data-pagefind-meta="title">{{ .Title }}</h1>
-    {{- $searchTerms := .Params.tags | default (slice) -}}
-    {{- with .Params.searchAliases }}{{ $searchTerms = $searchTerms | append . }}{{ end -}}
-    {{- with $searchTerms }}<span class="search-index-only" data-pagefind-body data-pagefind-weight="5" aria-hidden="true">{{ delimit . " " }}</span>{{ end }}
-    <div class="post-single__meta">
-      {{ if .Params.sticky }}{{ partial "pin-badge.html" . }}<span class="sep">·</span>{{ end }}
-      <time datetime="{{ .Date.Format "2006-01-02" }}" data-pagefind-meta="date[datetime]">{{ .Date.Format "Jan 02, 2006" }}</time>
-      {{ if and (not .Lastmod.IsZero) (gt .Lastmod.Unix .Date.Unix) }}
-      <span class="sep">·</span>
-      <span>{{ if eq .Language.Lang "en" }}Updated{{ else }}更新于{{ end }} <time datetime="{{ .Lastmod.Format "2006-01-02" }}">{{ .Lastmod.Format "2006-01-02" }}</time></span>
-      {{ end }}
-      <span class="sep">·</span>
-      <span>{{ T "reading-time" .ReadingTime }}</span>
-      <span class="sep">·</span>
-      <span>{{ T "word-count" .WordCount }}</span>
-      {{ with .GetTerms "categories" }}
-      {{ range . }}
-      <span class="sep">·</span>
-      <a href="{{ .RelPermalink }}" data-pagefind-filter="category">{{ .LinkTitle }}</a>
-      {{ end }}
-      {{ end }}
-      {{ with .GetTerms "tags" }}
-      <span class="sep">·</span>
-      {{ range . }}
-      <a class="post-single__tag" href="{{ .RelPermalink }}" data-pagefind-filter="tag">{{ .LinkTitle }}</a>
-      {{ end }}
-      {{ end }}
-    </div>
-  </header>
-  <article class="post-single">
-    {{ partial "stale-notice.html" . }}
-    {{ if $encData }}
-    <div class="encrypt-container">
-      <div class="encrypt-locked" data-salt="{{ $encData.salt }}" data-iv="{{ $encData.iv }}" data-ct="{{ $encData.ct }}">
-        <form class="encrypt-form">
-          <input type="password" class="encrypt-input" placeholder="{{ T "encrypt-placeholder" }}" autocomplete="current-password" required>
-          <button type="submit" class="encrypt-btn" aria-label="{{ T "encrypt-unlock" }}">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-          </button>
-        </form>
-        <p class="encrypt-error" hidden>{{ T "encrypt-error" }}</p>
-      </div>
-    </div>
-    {{ else }}
-    <div class="article-content" data-pagefind-body>
-      {{ .Content }}
-    </div>
-    {{ end }}
-    <footer class="post-footer">
-      {{ $related := first 3 (.Site.RegularPages.Related .) }}
-      {{ with $related }}
-      <section class="related-posts" aria-labelledby="related-posts-title">
-        <h2 id="related-posts-title">{{ if eq $.Language.Lang "en" }}Related articles{{ else }}相关文章{{ end }}</h2>
-        <ul>{{ range . }}<li><a href="{{ .RelPermalink }}">{{ .Title }}</a></li>{{ end }}</ul>
-      </section>
-      {{ end }}
-      {{ with .Site.Params.license }}
-      <div class="post-footer__license">{{ . }}</div>
-      {{ end }}
-      <nav class="post-footer__nav">
-        {{ with .PrevInSection }}
-        <a href="{{ .RelPermalink }}">
-          <small>{{ T "prev-post" }}</small>
-          <span>{{ .Title }}</span>
-        </a>
-        {{ else }}<span></span>{{ end }}
-        {{ with .NextInSection }}
-        <a href="{{ .RelPermalink }}" class="post-footer__nav-next">
-          <small>{{ T "next-post" }}</small>
-          <span>{{ .Title }}</span>
-        </a>
-        {{ else }}<span></span>{{ end }}
-      </nav>
-    </footer>
-    {{- $commentsEnabled := true -}}
-    {{- if isset .Params "comments" -}}{{- $commentsEnabled = .Params.comments -}}{{- end -}}
-    {{- if and (eq .Section "post") (not $encrypted) $commentsEnabled .Site.Params.comments.repo -}}
-      {{ partial "comments.html" . }}
-    {{- end }}
-  </article>
-  </div>
-</div>
+<div class="reader-actions">
   {{ if $hasTOC }}
   <button class="read__toc-btn" id="toc-btn" type="button" aria-expanded="false" aria-controls="toc-aside" aria-label="{{ T "toc-open" }}">
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+    <span>{{ T "toc-title" }}</span>
+    <span class="reader-section" aria-hidden="true"></span>
   </button>
-  <aside class="read__toc" id="toc-aside" aria-hidden="true" aria-label="{{ T "toc-label" }}"{{ if .Params.tocOpen }} data-toc-auto-open="true"{{ end }}>
-    <div class="read__toc-bar">
-      <div class="read__toc-heading">
-        <p class="read__toc-title">{{ T "toc-title" }}</p>
-      </div>
-      <button class="read__toc-close" id="toc-close" type="button" aria-label="{{ T "toc-close" }}">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-      </button>
-    </div>
-    <div class="toc">
-      {{ .TableOfContents }}
-    </div>
-  </aside>
   {{ end }}
   <button class="to-top" id="to-top" type="button" aria-label="{{ T "to-top" }}" aria-hidden="true" tabindex="-1">
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
   </button>
+</div>
+{{ if $hasTOC }}
+<aside class="read__toc" id="toc-aside" aria-hidden="true" aria-label="{{ T "toc-label" }}"{{ if .Params.tocOpen }} data-toc-auto-open="true"{{ end }}>
+  <div class="read__toc-bar">
+    <div class="read__toc-heading">
+      <p class="read__toc-title">{{ T "toc-title" }}</p>
+    </div>
+    <button class="read__toc-close" id="toc-close" type="button" aria-label="{{ T "toc-close" }}">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <div class="toc">
+    {{ .TableOfContents }}
+  </div>
+</aside>
+{{ end }}
+<div class="read">
+  <div class="read__main">
+    <header class="post-single__header">
+      <h1 class="post-single__title" data-pagefind-meta="title">{{ .Title }}</h1>
+      {{- $searchTerms := .Params.tags | default (slice) -}}
+      {{- with .Params.searchAliases }}{{ $searchTerms = $searchTerms | append . }}{{ end -}}
+      {{- with $searchTerms }}<span class="search-index-only" data-pagefind-body data-pagefind-weight="5" aria-hidden="true">{{ delimit . " " }}</span>{{ end }}
+      {{- $en := eq .Lang "en" -}}
+      <div class="post-single__meta">
+        {{ partial "pin-badge.html" . }}
+        <time datetime="{{ .Date.Format "2006-01-02" }}" data-pagefind-meta="date[datetime]">{{ partial "journal-icon.html" "calendar" }}{{ .Date.Format (cond $en "Jan 2, 2006" "2006-01-02") }}</time>
+        {{ if and (not .Lastmod.IsZero) (gt .Lastmod.Unix .Date.Unix) }}
+        <span>{{ if $en }}Updated{{ else }}更新于{{ end }} <time datetime="{{ .Lastmod.Format "2006-01-02" }}">{{ .Lastmod.Format (cond $en "Jan 2, 2006" "2006-01-02") }}</time></span>
+        {{ end }}
+        <span>{{ partial "journal-icon.html" "clock" }}{{ T "reading-time" .ReadingTime }}</span>
+        <span>{{ T "word-count" .WordCount }}</span>
+      </div>
+      {{ if or .Params.tags .Params.categories }}
+      <div class="post-topics">
+        {{ range .GetTerms "categories" }}
+        <a href="{{ .RelPermalink }}" data-pagefind-filter="category">{{ partial "journal-icon.html" "folder" }}{{ .LinkTitle }}</a>
+        {{ end }}
+        {{ range .GetTerms "tags" }}
+        <a class="post-single__tag" href="{{ .RelPermalink }}" data-pagefind-filter="tag">{{ .LinkTitle }}</a>
+        {{ end }}
+      </div>
+      {{ end }}
+    </header>
+    <article class="post-single">
+      {{ partial "stale-notice.html" . }}
+      {{ if $encData }}
+      <div class="encrypt-container">
+        <div class="encrypt-locked" data-salt="{{ $encData.salt }}" data-iv="{{ $encData.iv }}" data-ct="{{ $encData.ct }}">
+          <form class="encrypt-form">
+            <input type="password" class="encrypt-input" placeholder="{{ T "encrypt-placeholder" }}" autocomplete="current-password" required>
+            <button type="submit" class="encrypt-btn" aria-label="{{ T "encrypt-unlock" }}">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </button>
+          </form>
+          <p class="encrypt-error" hidden>{{ T "encrypt-error" }}</p>
+        </div>
+      </div>
+      {{ else }}
+      <div class="article-content" data-pagefind-body>
+        {{ .Content }}
+      </div>
+      {{ end }}
+      <footer class="post-footer">
+        {{ $related := first 3 (.Site.RegularPages.Related .) }}
+        {{ with $related }}
+        <section class="related-posts" aria-labelledby="related-posts-title">
+          <h2 class="section-label" id="related-posts-title">{{ partial "journal-icon.html" "book" }}{{ if eq $.Language.Lang "en" }}Related articles{{ else }}相关文章{{ end }}</h2>
+          <ul>
+            {{ range . }}
+            <li><a href="{{ .RelPermalink }}">
+              {{ with resources.Get (printf "img/artwork/small/%s.webp" .Slug) }}
+                <img src="{{ .RelPermalink }}" width="80" height="50" loading="lazy" alt="">
+              {{ end }}
+              <span>{{ .Title }}</span>
+            </a></li>
+            {{ end }}
+          </ul>
+        </section>
+        {{ end }}
+        {{ with .Site.Params.license }}
+        <div class="post-footer__license">{{ . }}</div>
+        {{ end }}
+        <nav class="post-footer__nav" aria-label="{{ if $en }}Adjacent articles{{ else }}相邻文章{{ end }}">
+          {{ with .PrevInSection }}
+          <a href="{{ .RelPermalink }}">
+            <small>{{ T "prev-post" }}</small>
+            <span>{{ .Title }}</span>
+          </a>
+          {{ else }}<span></span>{{ end }}
+          {{ with .NextInSection }}
+          <a href="{{ .RelPermalink }}" class="post-footer__nav-next">
+            <small>{{ T "next-post" }}</small>
+            <span>{{ .Title }}</span>
+          </a>
+          {{ else }}<span></span>{{ end }}
+        </nav>
+      </footer>
+      {{- $commentsEnabled := true -}}
+      {{- if isset .Params "comments" -}}{{- $commentsEnabled = .Params.comments -}}{{- end -}}
+      {{- if and (eq .Section "post") (not $encrypted) $commentsEnabled .Site.Params.comments.repo -}}
+        {{ partial "comments.html" . }}
+      {{- end }}
+    </article>
+  </div>
+</div>
 {{ end }}

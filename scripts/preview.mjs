@@ -25,7 +25,14 @@ export async function serve({ directory = 'public', port = 1313, basePath = '/' 
           file = path.join(file, 'index.html');
         }
         await stat(file);
-      } catch { status = 404; file = path.join(root, '404.html'); }
+      } catch {
+        status = 404;
+        file = path.join(root, '404.html');
+        if (urlPath.slice(basePath.length).startsWith('en/')) {
+          const localized = path.join(root, 'en', '404.html');
+          if (await stat(localized).catch(() => null)) file = localized;
+        }
+      }
       response.writeHead(status, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
       createReadStream(file).on('error', () => response.destroy()).pipe(response);
     } catch { response.writeHead(400); response.end(); }

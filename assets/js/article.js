@@ -2,6 +2,7 @@
   const progress = document.getElementById('reading-progress');
   const main = document.querySelector('.read__main');
   if (!main) return;
+  const english = document.documentElement.lang.startsWith('en');
 
   function enhance() {
     main.querySelectorAll('.article-content :is(h2, h3, h4)[id]').forEach(heading => {
@@ -9,7 +10,8 @@
       const anchor = document.createElement('a');
       anchor.className = 'heading-anchor';
       anchor.href = `#${encodeURIComponent(heading.id)}`;
-      anchor.setAttribute('aria-label', `定位到：${heading.textContent.trim()}`);
+      const title = heading.textContent.trim();
+      anchor.setAttribute('aria-label', english ? `Link to ${title}` : `定位到${title}`);
       anchor.setAttribute('data-pagefind-ignore', '');
       anchor.textContent = '#';
       heading.append(anchor);

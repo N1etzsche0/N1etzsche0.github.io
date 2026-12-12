@@ -5,14 +5,7 @@
 {{- end -}}
 <footer class="site-footer">
   <div class="container">
-    <div class="site-footer__social">
-      {{ range site.Menus.social }}
-      {{ $ext := or (hasPrefix .URL "https://") (hasPrefix .URL "http://") }}
-      <a href="{{ .URL | relURL }}" title="{{ .Name }}" aria-label="{{ .Name }}"{{ if $ext }} target="_blank" rel="noopener"{{ end }}>
-        {{ with .Params.icon }}{{ partial "icon.html" . }}{{ end }}
-      </a>
-      {{ end }}
-    </div>
+    <div class="site-footer__social">{{ partial "social-links.html" (dict "labels" false) }}</div>
     <div class="site-footer__copy">
       {{- $year := now.Format "2006" -}}
       &copy; {{ with site.Params.footer.since }}{{ if ne (printf "%v" .) $year }}{{ . }}–{{ end }}{{ end }}{{ $year }} {{ site.Title }}
@@ -33,6 +26,13 @@
       {{- $theme := printf "<a href=%q target=_blank rel=noopener>Flavor</a>" "https://github.com/N1etzsche0/flavor" -}}
       <span>{{ replace (T "powered-by") "#HUGO#" $hugo | safeHTML }}</span>
       <span>{{ replace (T "theme-credit") "#THEME#" $theme | safeHTML }}</span>
+      {{ if eq .Layout "gallery" }}
+      <span>{{ if eq .Lang "en" }}AI-generated fan art and illustrations by WLOP{{ else }}AI 同人绘画与 WLOP 作品{{ end }}</span>
+      {{ else if in (slice "archives" "links") .Layout }}
+      <span>{{ if eq .Lang "en" }}AI-generated fan art{{ else }}AI 绘制同人插画{{ end }}</span>
+      {{ else }}
+      <span>{{ if eq .Lang "en" }}Cover art by WLOP{{ else }}封面插画 WLOP{{ end }}</span>
+      {{ end }}
     </div>
   </div>
 </footer>

@@ -1,6 +1,13 @@
 <nav class="navbar" id="navbar" aria-label="{{ if eq .Language.Lang "en" }}Main navigation{{ else }}主导航{{ end }}">
   <div class="navbar__inner">
     <a class="navbar__brand" href="{{ .Site.Home.RelPermalink }}">
+      {{- with partialCached "github-avatar.html" . -}}
+        {{- $svg := printf `<svg xmlns="http://www.w3.org/2000/svg" width="264" height="264" viewBox="0 0 264 264"><image width="264" height="264" href="data:image/webp;base64,%s"/></svg>` (.Content | base64Encode) -}}
+        {{- $avatar := resources.FromString "img/avatar.svg" $svg -}}
+        <img class="navbar__avatar hero__avatar" src="{{ $avatar.RelPermalink }}" alt="" width="38" height="38">
+      {{- else with .Site.Params.avatar -}}
+        <img class="navbar__avatar hero__avatar" src="{{ . | relURL }}" alt="" width="38" height="38">
+      {{- end -}}
       <span>{{ .Site.Title }}</span>
     </a>
     <div class="navbar__right">
@@ -19,7 +26,7 @@
           {{ $active = true }}
         {{ end }}
         <li>
-          <a href="{{ if eq .Identifier "home" }}{{ $.Site.Home.RelPermalink }}{{ else }}{{ $href }}{{ end }}"{{ if $active }} class="active" aria-current="page"{{ end }}>
+          <a href="{{ if eq .Identifier "home" }}{{ $.Site.Home.RelPermalink }}{{ else }}{{ $href }}{{ end }}"{{ if $active }} class="active" aria-current="{{ if or (eq $.RelPermalink $href) $.IsHome }}page{{ else }}location{{ end }}"{{ end }}>
             {{ with .Params.icon }}{{ partial "nav-icon.html" . }}{{ end }}
             <span>{{ .Name }}</span>
           </a>
@@ -29,7 +36,7 @@
       {{- $target := .Site.Home -}}
       {{- with .Translations -}}{{- $target = index . 0 -}}{{- else -}}{{- range hugo.Sites -}}{{- if ne .Language.Lang $.Language.Lang -}}{{- $target = .Home -}}{{- end -}}{{- end -}}{{- end -}}
       <a class="language-switch" href="{{ $target.RelPermalink }}" hreflang="{{ $target.Language.Lang }}" lang="{{ $target.Language.Lang }}" aria-label="{{ if eq .Language.Lang "zh" }}Switch to English{{ else }}切换为中文{{ end }}">{{ if eq .Language.Lang "zh" }}EN{{ else }}中文{{ end }}</a>
-      <button class="navbar__btn" id="search-btn" aria-controls="search-overlay" aria-expanded="false" type="button" aria-label="{{ T "search-label" }}">
+      <button class="navbar__btn" id="search-btn" aria-controls="search-overlay" aria-expanded="false" aria-keyshortcuts="Control+k Meta+k" title="{{ T "search-label" }} (Ctrl / ⌘ K)" type="button" aria-label="{{ T "search-label" }}">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       </button>
       <button class="navbar__btn" id="theme-toggle" type="button" aria-label="{{ T "theme-toggle" }}">

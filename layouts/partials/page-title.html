@@ -1,0 +1,9 @@
+{{- $title := .Title -}}
+{{- if .IsHome -}}
+  {{- $title = .Site.Title -}}
+{{- else if eq .Kind "404" -}}
+  {{- $title = cond (eq .Lang "en") "404 · Page not found" "404 · 页面未找到" -}}
+{{- else if and (eq .Lang "zh") (or (eq .Kind "taxonomy") .IsSection) -}}
+  {{- $title = index (dict "tags" "标签" "categories" "分类" "post" "文章" "page" "页面") .Section | default .Title -}}
+{{- end -}}
+{{- return $title -}}

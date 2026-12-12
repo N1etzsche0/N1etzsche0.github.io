@@ -96,7 +96,31 @@ try {
   await englishTab.click('#hamburger');
   assert.equal(await englishTab.locator('#hamburger').getAttribute('aria-label'), 'Open navigation menu');
   await englishTab.close();
+  const noScript = await createContext({ viewport: { width: 320, height: 640 }, javaScriptEnabled: false });
+  const staticTab = await noScript.newPage();
+  for (const prefix of ['', 'en/']) {
+    await staticTab.goto(new URL(prefix, url).href);
+    const social = staticTab.locator('.hero__social');
+    assert.equal(await social.getByRole('link', { name: 'RSS' }).getAttribute('href'), `${basePath}${prefix}index.xml`);
+    assert.equal(await social.getByRole('link', { name: 'GitHub' }).getAttribute('href'), 'https://github.com/N1etzsche0');
+    assert.equal(await staticTab.locator('#hamburger').isVisible(), false);
+    await staticTab.locator('#nav-links a[href$="/archives/"]').click();
+    await staticTab.waitForURL(new URL(`${prefix}archives/`, url).href);
+  }
+  await noScript.close();
   const bilingualTab = await context.newPage();
+  for (const [zh, en] of [
+    ['tags/反序列化/', 'tags/deserialization/'],
+    ['tags/内网安全/', 'tags/internal-security/'],
+    ['tags/流量分析/', 'tags/traffic-analysis/'],
+    ['categories/安全研究/', 'categories/security-research/'],
+  ]) {
+    await bilingualTab.goto(new URL(zh, url).href, { waitUntil: 'domcontentloaded' });
+    await bilingualTab.locator('.language-switch').click();
+    assert.equal(new URL(bilingualTab.url()).pathname, `${basePath}en/${en}`);
+    await bilingualTab.locator('.language-switch').click();
+    assert.equal(decodeURIComponent(new URL(bilingualTab.url()).pathname), basePath + zh);
+  }
   const articleHeadings = () => bilingualTab.locator('.article-content :is(h2, h3)').evaluateAll(headings => headings.map(heading => {
     const copy = heading.cloneNode(true);
     copy.querySelector('.heading-anchor')?.remove();
@@ -238,6 +262,15 @@ try {
   await page.locator('.search-hit', { hasText: 'QWB 2026' }).first().waitFor({ timeout: 20_000 });
   await page.fill('#search-input', 'mysql-shop');
   await page.locator('.search-hit__sections a[href$="#mysql-shop"]').first().waitFor({ timeout: 20_000 });
+  await page.keyboard.press('ArrowDown');
+  assert.ok(await page.locator('.search-hit').first().evaluate(link => link === document.activeElement));
+  await page.keyboard.press('ArrowUp');
+  assert.ok(await page.locator('#search-input').evaluate(input => input === document.activeElement));
+  await page.fill('#search-input', '"zz000003210xxq"');
+  const archiveLink = page.locator('#search-results .search-overlay__empty a');
+  await archiveLink.waitFor();
+  assert.equal(await archiveLink.getAttribute('href'), `${basePath}archives/`);
+  assert.equal(await page.locator('.search-hit').count(), 0);
   await page.fill('#search-input', '');
   assert.equal(await page.locator('.search-hit').count(), 0);
   await page.keyboard.press('Escape');
@@ -311,7 +344,7 @@ try {
   assert.equal(await page.locator('#search-input').evaluate(element => element === document.activeElement), true);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.read').evaluate(element => element.inert), false);
-  for (const route of ['archives/', 'tags/', 'links/', 'about/']) {
+  for (const route of ['archives/', 'tags/', 'gallery/', 'links/', 'about/']) {
     assert.equal((await page.goto(new URL(route, url).href, { waitUntil: 'networkidle' })).status(), 200);
     assert.ok((await page.locator('h1').first().textContent()).trim());
   }
@@ -534,8 +567,38 @@ try {
     if (index) assert.ok(branch.top >= branches[index - 1].bottom - 1, 'Directory toggle touch targets must not overlap.');
   }
   await mobile.locator('#toc-close').tap();
+  const gallery = mobile.locator('.article-content img[data-image-viewer]');
+  await gallery.first().tap();
+  const checkViewerControls = async count => {
+    const controls = mobile.locator('.image-lightbox__controls:visible');
+    assert.equal(await controls.count(), count, 'Only galleries should have pagination controls.');
+    assert.ok(await controls.evaluateAll(groups => groups.every(group => {
+      const rect = group.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth;
+    })), 'Image controls should fit the screen.');
+  };
+  await checkViewerControls(2);
+  const displayed = mobile.locator('.image-lightbox__image');
+  for (const [key, index] of [['ArrowRight', 1], ['ArrowLeft', 0]]) {
+    await mobile.keyboard.press(key);
+    await displayed.evaluate(image => image.decode());
+    const expected = await gallery.nth(index).getAttribute('data-full');
+    assert.equal(await displayed.getAttribute('src'), expected, `${key} should show the corresponding full-size image.`);
+    assert.equal(await mobile.locator('.image-lightbox__original').getAttribute('href'), expected);
+  }
+  await mobile.keyboard.press('Escape');
   await mobile.setViewportSize({ width: 375, height: 812 });
   await mobile.goto(new URL('p/qwb-2026-writeup/', url).href, { waitUntil: 'domcontentloaded' });
+  await mobile.locator('#search-btn').tap();
+  await mobile.fill('#search-input', 'mysql-shop');
+  await mobile.locator('.search-hit__sections a[href$="#mysql-shop"]').first().tap();
+  await mobile.waitForURL(new URL('p/qwb-2026-writeup/#mysql-shop', url).href);
+  assert.equal(await mobile.locator('#search-overlay').getAttribute('aria-hidden'), 'true');
+  await mobile.waitForFunction(() => {
+    const heading = document.getElementById('mysql-shop').getBoundingClientRect();
+    const toolbar = document.getElementById('toc-btn').getBoundingClientRect();
+    return heading.top >= toolbar.bottom && heading.top <= toolbar.bottom + 32;
+  });
   const mobileBlock = mobile.locator('.highlight').filter({ has: mobile.locator('.code-fold') }).first();
   const mobileCode = mobileBlock.locator('pre');
   const client = await phone.newCDPSession(mobile);
@@ -610,9 +673,28 @@ try {
   await landscapeBlock.locator('.code-fold').tap();
   assert.equal(await landscapeBlock.locator('pre').evaluate(element => getComputedStyle(element).maxHeight), 'none', 'Landscape touch devices should also scroll expanded code with the page.');
   await mobile.locator('.article-content img').first().tap();
-  const landscapeControls = await mobile.locator('.image-lightbox__controls').boundingBox();
-  assert.ok(landscapeControls.x >= 0 && landscapeControls.x + landscapeControls.width <= 844, 'Image controls should fit in landscape.');
+  await checkViewerControls(1);
   await mobile.locator('.image-lightbox__close').tap();
+  await mobile.setViewportSize({ width: 390, height: 844 });
+  await mobile.goto(new URL('gallery/', url).href);
+  const portraits = mobile.locator('.gallery-grid__item');
+  const makima = portraits.filter({ hasText: '玛奇玛' });
+  const reze = portraits.filter({ hasText: '蕾塞' });
+  const makimaURL = await makima.evaluate(link => link.href);
+  const rezeURL = await reze.evaluate(link => link.href);
+  await makima.tap();
+  await displayed.evaluate(image => image.decode());
+  await swipe(285, 350, 95, 350);
+  await displayed.evaluate(image => image.decode());
+  assert.equal(await displayed.getAttribute('src'), rezeURL, 'Swipe should show the next full-size artwork.');
+  await viewer.locator('.image-lightbox__larger').tap();
+  assert.equal(await viewer.locator('.image-lightbox__reset').textContent(), '150%', 'Zoom should respond immediately after switching images.');
+  await swipe(100, 350, 280, 350);
+  assert.equal(await displayed.getAttribute('src'), rezeURL, 'Dragging a zoomed image should not change artwork.');
+  await viewer.locator('.image-lightbox__reset').tap();
+  await swipe(100, 350, 280, 350);
+  assert.equal(await displayed.getAttribute('src'), makimaURL);
+  await viewer.locator('.image-lightbox__close').tap();
   assert.deepEqual(mobileErrors, [], 'Phone reading interactions should not produce script errors.');
   await phone.close();
 

@@ -30,12 +30,29 @@
     hamburger?.setAttribute('aria-expanded', String(open));
     hamburger?.setAttribute('aria-label', english ? (open ? 'Close navigation menu' : 'Open navigation menu') : (open ? '关闭导航菜单' : '打开导航菜单'));
   }
-  hamburger?.addEventListener('click', () => setMenu(hamburger.getAttribute('aria-expanded') !== 'true'));
+  hamburger?.addEventListener('click', event => {
+    const open = hamburger.getAttribute('aria-expanded') !== 'true';
+    setMenu(open);
+    if (open && event.detail === 0) links?.querySelector('a')?.focus();
+  });
+  // The desktop links come before the menu button in document order.
+  links?.addEventListener('keydown', event => {
+    if (event.key !== 'Tab' || !links.classList.contains('is-open')) return;
+    const items = links.querySelectorAll('a');
+    if (event.target !== (event.shiftKey ? items[0] : items[items.length - 1])) return;
+    event.preventDefault();
+    setMenu(false);
+    hamburger.focus();
+  });
+  document.addEventListener('focusin', event => {
+    if (links?.classList.contains('is-open') && event.target !== hamburger && !links.contains(event.target)) setMenu(false);
+  });
   links?.addEventListener('click', event => { if (event.target.closest('a')) setMenu(false); });
   document.getElementById('search-btn')?.addEventListener('click', () => setMenu(false));
   document.addEventListener('click', event => { if (!navbar?.contains(event.target)) setMenu(false); });
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && hamburger?.getAttribute('aria-expanded') === 'true') {
+    const searchShortcut = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k';
+    if ((event.key === 'Escape' || searchShortcut) && hamburger?.getAttribute('aria-expanded') === 'true') {
       setMenu(false);
       hamburger.focus();
     }
@@ -52,6 +69,9 @@
     };
     update();
     addEventListener('scroll', update, { passive: true });
-    top.addEventListener('click', () => scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+    top.addEventListener('click', () => {
+      document.getElementById('main-content')?.focus({ preventScroll: true });
+      scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    });
   }
 })();

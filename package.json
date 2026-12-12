@@ -13,7 +13,8 @@
     "preview": "node scripts/preview.mjs",
     "check": "node scripts/check.mjs",
     "check:images": "node scripts/check-image-host.mjs",
-    "test:browser": "node scripts/browser-check.mjs"
+    "test:browser": "node scripts/browser-check.mjs",
+    "test:layout": "node scripts/layout-check.mjs"
   },
   "devDependencies": {
     "fast-xml-parser": "5.12.1",

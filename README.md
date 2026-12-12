@@ -23,7 +23,7 @@ npm run check
 npm run preview
 ```
 
-`npm run test:browser` 使用本机已安装的 Chromium / Chrome 验证搜索、主题切换、移动菜单、目录和页面链接。可用 `CHROMIUM_PATH` 指定浏览器路径，截图保存在 `.artifacts/`。
+`npm run test:browser` 使用本机的 Chromium 或 Chrome 验证搜索、目录、评论、图像缩放和触屏手势等交互。`npm run test:layout` 检查两种语言、浅色与深色主题、320 至 1440 像素宽度下的布局以及 1×、2×、3× 屏幕实际加载的图片，截图保存在 `.artifacts/design/`。两个命令都可以用 `CHROMIUM_PATH` 指定浏览器路径。
 
 ## 写文章
 
@@ -55,20 +55,29 @@ description: "文章摘要"
 
 - 基本信息、导航、头像：`hugo.toml`。
 - 关于页：`content/page/about/index.md`。
-- 首页与关于页头像、站点图标：每次构建从 GitHub 同步，并由 GitHub Actions 每天自动刷新一次；`hugo.toml` 的 `params.author.githubAvatar` 指定来源，网络失败时使用 `params.author.avatar` 指向的本地备份。首页头像还会输出到 `/img/avatar.svg`，读者无需连接 GitHub 加载图片。
+- 导航栏与关于页头像、站点图标：每次构建从 GitHub 同步，并由 GitHub Actions 每天自动刷新一次；`hugo.toml` 的 `params.author.githubAvatar` 指定来源，网络失败时使用 `params.author.avatar` 指向的本地备份。导航栏头像还会输出到 `/img/avatar.svg`，读者无需连接 GitHub 加载图片。
 - 友链：`data/friends.yaml`。
 
 加密文章沿用主题的 `themes/flavor/scripts/encrypt.sh`；明文只放在已忽略的 `content/private/`。
 
 ## 主题调整
 
-站点沿用 Flavor 原有的浅色纸白、深色蓝黑和导航渐变，配色变量由主题子模块统一管理。视觉与交互调整保存在项目根目录：`assets/css/site.css` 管理间距、排版与手机端布局；`assets/js/theme-toggle.js` 管理主题偏好和导航菜单；`layouts/index.html` 与 `layouts/page/about.html` 分别管理首页和关于页布局。关于页正文仍在 `content/page/about/index.md` 编辑，侧栏自动读取 `hugo.toml` 中的姓名、头像、简介与社交链接。
+博客在项目内覆盖 Flavor 主题的模板、样式和脚本。全站配色、导航和首页样式在 `assets/css/site.css`，文章与图片查看器在 `assets/css/reader.css`，归档、画廊、标签、友链、关于和搜索在 `assets/css/sections.css`。关于页正文仍在 `content/page/about/`，侧栏从 `hugo.toml` 读取个人资料。
 
-主题偏好保存在当前浏览器中；未手动选择时跟随系统。搜索支持 `Ctrl/⌘ + K` 打开、`Esc` 或关闭按钮退出；手机导航支持点菜单外区域或按 `Esc` 收起。
+主题默认跟随系统，手动选择保存在当前浏览器中。按 `Ctrl/⌘ + K` 打开搜索，使用上下方向键在结果间移动，按 `Enter` 打开文章或对应章节，按 `Esc` 关闭。手机导航也可以用键盘操作。
 
-文章页自动显示阅读进度、段落标题定位链接，以及带语言提示的代码复制工具栏，无需修改 Markdown。`assets/js/article.js`、`code-copy.js` 与 `toc.js` 分别管理这些功能；目录在手机和平板上以浮层打开，支持键盘操作、点击遮罩关闭及选中章节后返回正文，桌面端保留目录与正文并排阅读。
+文章页会显示阅读进度、段落标题链接和代码工具栏。桌面端目录与正文并排，手机和平板的目录入口位于导航栏下方。超过 30 行的代码默认收起，复制时始终保留完整内容。打印或另存为 PDF 时，页面自动展开代码并隐藏悬浮工具栏。文章末尾按相同标签推荐相关文章。
 
-超过 30 行的代码块默认收起，可展开阅读；复制按钮始终复制完整代码。移动端目录可以按题目展开和收起，文章底部按相同标签显示相关文章。
+### 插画和画廊
+
+- 站点插画存放在 `assets/img/artwork/`，由 Hugo 按原文件发布。首页浅色使用 `sky.webp`，深色使用 `dome.webp`。普通版宽 1600 像素，文件名带 `-hd` 的高清版宽 2880 像素。首页、文章封面和 404 页的插画来自 WLOP。
+- 文章封面以 `slug` 命名。添加 `<slug>.webp` 和 `small/<slug>.webp` 即可为两种语言配同一张图。现有两档图片高度分别为 450 和 200 像素，保留原图比例，列表通过 CSS 取景。无封面时文字自动填满整行。
+- `data/gallery.yaml` 配置画廊的顺序和中英文图注。`file` 是大图文件名，不含扩展名。预览默认读取 `small/` 下的同名文件，也可以用 `preview` 指定插画目录下的文件。可在 `thumbs/` 添加较小的同名预览。高清插画在灯箱内可以双指缩放。适屏时用左右方向键或单指左右滑动切换，放大后拖动查看细节。
+- 《电锯人》和《浪客行》为 AI 生成的同人插画。大图为无损 WebP，保留原始像素。WLOP 作品和预览图直接从源图按质量 97 导出，保留源图中的 ICC 配置。更新图片时应从源图重新导出，避免叠加有损压缩。发布前请核对插画的使用许可。
+
+`npm run check` 会逐字节比较插画目录下的 WebP 文件与构建结果，检查缺图和二次压缩。
+
+### 评论
 
 文章底部的评论区使用 [giscus](https://giscus.app/) 和本仓库的 GitHub Discussions。读者使用 GitHub 登录后评论，评论公开保存在仓库的 Discussions 中，可在 GitHub 管理；首页和普通页面不加载评论组件。组件在读者接近评论区时加载，并跟随网站的明暗主题。中英文文章按相同的 `slug` 共用评论，更改 `slug` 会改变对应的讨论；加密文章不会显示评论区，也可以在单篇文章的 front matter 中设置 `comments: false` 关闭评论。仓库和讨论分类配置位于 `hugo.toml` 的 `[params.comments]`。
 
@@ -92,10 +101,8 @@ Cloudflare Web Analytics 使用手动安装的站点脚本。GitHub 仓库变量
 
 ## 加载优化
 
-参考 baozongwi.xyz 的实际资源组织方式，本站采用：
-
 - 完整静态 HTML，无数据库和运行时框架。
-- 系统中文字体；导航字体随站点托管，不依赖第三方字体 CDN。
+- 正文和导航使用系统字体，友链页的手写字体随站点托管。
 - CSS / JS 压缩并生成内容哈希文件名；文章目录、代码复制、图片灯箱只在对应页面加载。
 - Pagefind 搜索索引在打开搜索框时加载，搜索内容保留在浏览器本地。
 - 默认关闭欢迎遮罩和打字动画，首屏直接呈现正文。

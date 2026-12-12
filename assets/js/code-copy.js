@@ -88,7 +88,10 @@
           // After collapsing, keep the control in view even for very long blocks.
           if (!expanded) toggle.scrollIntoView({ block: 'nearest' });
         });
-        topToggle.addEventListener('click', () => update(false));
+        topToggle.addEventListener('click', () => {
+          update(false);
+          toggle.focus({ preventScroll: true });
+        });
         update(false);
         block.append(toggle);
       }

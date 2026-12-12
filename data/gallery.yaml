@@ -1,0 +1,24 @@
+- id: chainsaw-man
+  zh: 电锯人
+  en: Chainsaw Man
+  images:
+    - { file: horsemen, zh: 四骑士, en: The Four Horsemen }
+    - { file: makima, zh: 玛奇玛 · 支配, en: Makima · Control }
+    - { file: reze, zh: 蕾塞, en: Reze }
+    - { file: yoru, zh: 夜 · 战争, en: Yoru · War }
+    - { file: famine, zh: 饥饿, en: Famine }
+    - { file: death, zh: 死亡, en: Death }
+    - { file: chainsaw, zh: 电次与波奇塔, en: Denji and Pochita }
+
+- id: vagabond
+  zh: 浪客行
+  en: Vagabond
+  images:
+    - { file: vagabond, zh: 宫本武藏, en: Miyamoto Musashi }
+
+- id: wlop
+  zh: WLOP
+  en: WLOP
+  images:
+    - { file: sky-hd, preview: sky, zh: 暮色, en: At dusk }
+    - { file: dome-hd, preview: dome, zh: 星夜, en: Starry night }

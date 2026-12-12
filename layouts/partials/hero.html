@@ -1,36 +1,17 @@
-<section class="hero">
-  <div class="hero__row">
-    {{ $avatar := partialCached "github-avatar.html" . }}
-    {{ with $avatar }}
-      {{ $imageData := .Content | base64Encode }}
-      {{ $svg := printf `<svg xmlns="http://www.w3.org/2000/svg" width="264" height="264" viewBox="0 0 264 264"><image width="264" height="264" href="data:image/webp;base64,%s"/></svg>` $imageData }}
-      {{ $avatarSvg := resources.FromString "img/avatar.svg" $svg }}
-      {{ $avatarSvg.Publish }}
-      <img class="hero__avatar" src="{{ $avatarSvg.RelPermalink }}" alt="{{ $.Site.Params.author.name | default $.Site.Title }}" width="88" height="88" fetchpriority="high" decoding="async">
-    {{ else with .Site.Params.avatar }}
-      <img class="hero__avatar" src="{{ . | relURL }}" alt="{{ $.Site.Params.author.name | default $.Site.Title }}" width="88" height="88" fetchpriority="high" decoding="async">
+{{- $en := eq .Language.Lang "en" -}}
+{{- $sky := resources.Get "img/artwork/sky.webp" -}}
+{{- $skyHD := resources.Get "img/artwork/sky-hd.webp" -}}
+{{- $dome := resources.Get "img/artwork/dome.webp" -}}
+{{- $domeHD := resources.Get "img/artwork/dome-hd.webp" -}}
+<section class="hero" style="--day: url('{{ $sky.RelPermalink }}'); --day-hd: url('{{ $skyHD.RelPermalink }}'); --night: url('{{ $dome.RelPermalink }}'); --night-hd: url('{{ $domeHD.RelPermalink }}');">
+  <div class="hero__body">
+    <h1>{{ if $en }}Hi, I’m {{ else }}你好，我是{{ end }}<span class="hero__title">{{ if $en }}Shukuang{{ else }}{{ .Site.Params.author.name | default .Site.Title }}{{ end }}</span></h1>
+    {{ with .Site.Params.status }}<p class="hero__bio">{{ . }}</p>{{ end }}
+    {{ if .Site.Params.typewriter.enabled }}
+    <div class="hero__typewriter"><span id="typewriter-text"></span><span class="hero__cursor">|</span></div>
     {{ end }}
-    <div class="hero__body">
-      <h1 class="hero__title">{{ .Site.Params.author.name | default .Site.Title }}</h1>
-      {{ with .Site.Params.status }}
-      <p class="hero__bio">{{ . }}</p>
-      {{ end }}
-      <div class="hero__typewriter">
-        {{ if .Site.Params.typewriter.enabled }}
-        <span id="typewriter-text"></span><span class="hero__cursor">|</span>
-        {{ else }}
-        <span>{{ if eq .Language.Lang "en" }}Stay curious. Keep writing.{{ else }}{{ index .Site.Params.typewriter.slogans 0 }}{{ end }}</span>
-        {{ end }}
-      </div>
-      {{ with .Site.Menus.social }}
-      <div class="hero__social">
-        {{ range . }}
-        <a href="{{ .URL | relURL }}" title="{{ .Name }}" aria-label="{{ .Name }}"{{ if or (hasPrefix .URL "https://") (hasPrefix .URL "http://") }} target="_blank" rel="noopener"{{ end }}>
-          {{ with .Params.icon }}{{ partial "icon.html" . }}{{ end }}
-        </a>
-        {{ end }}
-      </div>
-      {{ end }}
-    </div>
+    <div class="hero__social">{{ partial "social-links.html" (dict "labels" true) }}</div>
   </div>
+  {{ partial "artwork.html" (dict "theme" "light" "image" $skyHD "zh" "WLOP · 暮色中的少女" "en" "WLOP · Portrait at dusk") }}
+  {{ partial "artwork.html" (dict "theme" "dark" "image" $domeHD "zh" "WLOP · 星空下的提琴手" "en" "WLOP · Violinist under the stars") }}
 </section>

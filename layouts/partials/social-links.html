@@ -1,0 +1,11 @@
+{{- $menu := site.Menus.social | default (index hugo.Sites 0).Menus.social -}}
+{{- range $menu -}}
+  {{- $href := .URL -}}
+  {{- if eq .Params.icon "rss" -}}
+    {{- with site.Home.OutputFormats.Get "RSS" }}{{ $href = .RelPermalink }}{{ end -}}
+  {{- end -}}
+  <a href="{{ $href }}"{{ if hasPrefix $href "http" }} target="_blank" rel="noopener"{{ end }}{{ if not $.labels }} aria-label="{{ .Name }}" title="{{ .Name }}"{{ end }}>
+    {{- with .Params.icon }}{{ partial "icon.html" . }}{{ end -}}
+    {{- if $.labels }}<span>{{ .Name }}</span>{{ end -}}
+  </a>
+{{- end -}}

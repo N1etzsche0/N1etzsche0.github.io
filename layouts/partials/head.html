@@ -14,7 +14,7 @@
 <link rel="alternate" hreflang="{{ .Language.Locale }}" href="{{ .Permalink }}">
 {{- end }}
 {{- end }}
-<title>{{ if .IsHome }}{{ .Site.Title }}{{ else }}{{ .Title }} - {{ .Site.Title }}{{ end }}</title>
+<title>{{ partial "page-title.html" . }}{{ if not .IsHome }} - {{ .Site.Title }}{{ end }}</title>
 {{ with .Site.Params.favicon }}
   {{ $path := . }}
   {{ $icon := partialCached "github-avatar.html" $ }}
@@ -71,9 +71,32 @@
 {{- end }}
 {{- $compiled := resources.Get "scss/main.scss" | toCSS -}}
 {{- $css := replace $compiled.Content "url(\"/fonts/" "url(\"../fonts/" -}}
-{{- with resources.Get "css/site.css" }}{{ $css = printf "%s\n%s" $css .Content }}{{ end -}}
+{{- range slice "site" "reader" "sections" -}}
+  {{- $part := resources.Get (printf "css/%s.css" .) -}}
+  {{- $css = printf "%s\n%s" $css $part.Content -}}
+{{- end -}}
 {{- $style := resources.FromString "css/main.css" $css | minify | fingerprint -}}
 <link rel="stylesheet" href="{{ $style.RelPermalink }}" integrity="{{ $style.Data.Integrity }}" crossorigin="anonymous">
+<noscript>
+<style>
+  .navbar .navbar__btn, .reader-actions, .search-overlay, .reading-progress, .read__toc { display: none; }
+  .site-content:has(#toc-btn) { padding-top: 70px; }
+  @media (max-width: 768px) {
+    .navbar { position: static; height: auto; }
+    .navbar__inner { position: relative; min-height: 66px; padding-block: 12px 62px; }
+    .navbar__links { display: flex; flex-direction: row; justify-content: space-between; position: absolute; top: auto; bottom: 4px; padding: 0; border: 0; box-shadow: none; gap: 0; }
+    .navbar .navbar__links > li { width: auto; }
+    .navbar .navbar__links > li > a { font-size: .875rem; padding: 4px; }
+    .navbar .navbar__links > li > a svg { display: none; }
+    .site-content, .site-content:has(#toc-btn) { padding-top: 0; }
+  }
+  @media (max-width: 410px) {
+    .navbar__inner { padding-bottom: 110px; }
+    .navbar__links { display: grid; grid-template-columns: repeat(3, 1fr); }
+    .navbar .navbar__links > li > a { justify-content: center; }
+  }
+</style>
+</noscript>
 {{- with (urls.Parse .Site.BaseURL).Host }}
 <style>
 .article-content a[href*="{{ . }}"]::after{content:none!important;padding:0!important;background:none!important;-webkit-mask-image:none!important;mask-image:none!important}

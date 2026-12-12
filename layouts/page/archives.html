@@ -1,0 +1,33 @@
+{{ define "main" }}
+{{- $pages := where .Site.RegularPages "Type" "in" .Site.Params.mainSections -}}
+{{- $years := $pages.GroupByDate "2006" -}}
+{{- $en := eq .Lang "en" -}}
+<div class="container collection archives-page">
+  <header class="collection__header">
+    <h1>{{ .Title }}</h1>
+    <span>{{ T "archives-total" (len $pages) }}</span>
+    {{ if gt (len $years) 1 }}
+    <nav class="year-nav" aria-label="{{ if $en }}Jump to year{{ else }}按年份跳转{{ end }}">
+      {{ range $years }}<a href="#year-{{ .Key }}">{{ .Key }}</a>{{ end }}
+    </nav>
+    {{ end }}
+  </header>
+  {{ partial "artwork.html" (dict "image" (resources.Get "img/artwork/vagabond.webp") "zh" "《浪客行》同人插画，宫本武藏远眺秋山" "en" "Vagabond fan art · Musashi gazing at the autumn hills") }}
+  {{ range $years }}
+  <section class="year-group" aria-labelledby="year-{{ .Key }}">
+    <h2 id="year-{{ .Key }}">{{ .Key }} <small>{{ T "post-count" (len .Pages) }}</small></h2>
+    <ul class="year-entries">
+      {{ range .Pages }}
+      <li>
+        <a href="{{ .RelPermalink }}">
+          <time datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format (cond $en "Jan 2" "01月02日") }}</time>
+          <span class="archives-list__title">{{ .Title }}{{ if .Params.sticky }} {{ partial "pin-badge.html" . }}{{ end }}</span>
+          {{ partial "journal-icon.html" "arrow" }}
+        </a>
+      </li>
+      {{ end }}
+    </ul>
+  </section>
+  {{ end }}
+</div>
+{{ end }}

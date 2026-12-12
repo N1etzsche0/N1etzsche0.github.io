@@ -1,7 +1,7 @@
 {{- $avatar := false -}}
 {{- with .Site.Params.author.avatar -}}
   {{- with resources.Get . -}}
-    {{- $avatar = .Resize "264x264 webp q85" -}}
+    {{- $avatar = .Resize "264x264 webp" -}}
   {{- end -}}
 {{- end -}}
 {{- with .Site.Params.author.githubAvatar -}}
@@ -12,7 +12,7 @@
       {{- warnf "GitHub avatar unavailable; using the saved local avatar. %s" . -}}
     {{- else with .Value -}}
       {{- if eq .MediaType.MainType "image" -}}
-        {{- with try (.Resize "264x264 webp q85") -}}
+        {{- with try (.Resize "264x264 webp") -}}
           {{- if .Err -}}
             {{- warnf "GitHub avatar could not be processed; using the saved local avatar. %s" .Err -}}
           {{- else -}}

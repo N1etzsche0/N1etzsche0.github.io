@@ -1,19 +1,19 @@
 <!DOCTYPE html>
-<html data-base-url="{{ (urls.Parse .Site.BaseURL).Path }}" lang="{{ with .Site.Language.Locale }}{{ . }}{{ else }}{{ .Lang }}{{ end }}">
+<html data-theme="light" data-base-url="{{ (urls.Parse .Site.BaseURL).Path }}" lang="{{ with .Site.Language.Locale }}{{ . }}{{ else }}{{ .Lang }}{{ end }}">
 <head>
   {{- partial "head.html" . -}}
 </head>
 <body>
   {{ if .IsHome }}{{ partial "welcome.html" . }}{{ end }}
-  {{ partial "navbar.html" . }}
   <a class="skip-link" href="#main-content">{{ if eq .Language.Lang "en" }}Skip to content{{ else }}跳到正文{{ end }}</a>
+  {{ partial "navbar.html" . }}
   {{ if and .IsPage (eq .Section "post") }}
   <div class="reading-progress" aria-hidden="true"><span id="reading-progress"></span></div>
   {{ end }}
-  <main class="site-content" id="main-content">
+  <main class="site-content" id="main-content" tabindex="-1">
     {{- block "main" . }}{{ end -}}
   </main>
-  {{ partialCached "footer.html" . .Lang }}
+  {{ partialCached "footer.html" . .Lang .Layout }}
   {{ partialCached "search-overlay.html" . .Lang }}
   {{ if and .IsHome .Site.Params.typewriter.enabled }}
   <script>
@@ -44,7 +44,7 @@
   {{ if $hasTOC }}{{ partial "script.html" "js/toc.js" }}{{ end }}
   {{ if and .IsPage (eq .Section "post") }}{{ partial "script.html" "js/article.js" }}{{ end }}
   {{ if and .IsPage (eq .Section "post") (not $encrypted) .Site.Params.comments.repo }}{{ partial "script.html" "js/comments.js" }}{{ end }}
-  {{ if $hasImg }}{{ partial "script.html" "js/lightbox.js" }}{{ end }}
+  {{ if or $hasImg .IsHome (in (slice "archives" "links" "gallery") .Layout) }}{{ partial "script.html" "js/lightbox.js" }}{{ end }}
   {{ if $hasRef }}{{ partial "script.html" "js/references.js" }}{{ end }}
   {{ if $encrypted }}{{ partial "script.html" "js/encrypt.js" }}{{ end }}
   {{ if hugo.IsProduction }}{{ with .Site.Params.cloudflareWebAnalyticsToken }}

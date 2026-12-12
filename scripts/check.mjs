@@ -14,6 +14,12 @@ async function files(directory) {
   }))).flat();
 }
 const all = await files(output);
+const artwork = await files('assets/img/artwork');
+for (const source of artwork.filter(file => file.endsWith('.webp'))) {
+  const dest = path.join(output, path.relative('assets', source));
+  const [original, published] = await Promise.all([readFile(source), readFile(dest)]);
+  assert.ok(original.equals(published), `Artwork changed during build: ${source}`);
+}
 const verificationFiles = (await readdir('static')).filter(name =>
   /^google[0-9a-f]{16}\.html$/i.test(name) || /^baidu_verify_codeva-[a-z0-9]+\.html$/i.test(name));
 const htmlFiles = all.filter(filename => filename.endsWith('.html') &&

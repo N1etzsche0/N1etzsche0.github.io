@@ -104,5 +104,5 @@
 	{{ with $Height }}height="{{ . }}"{{ end }}
 	{{ with $full }}data-full="{{ . }}"{{ end }}
 	{{ if $eager }}fetchpriority="high" decoding="async"{{ else }}loading="lazy" decoding="async"{{ end }}
-	{{ with $alt }}alt="{{ . }}"{{ end }}
+	alt="{{ $alt }}"
 >

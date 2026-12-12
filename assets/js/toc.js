@@ -3,7 +3,10 @@
   const button = document.getElementById('toc-btn');
   const close = document.getElementById('toc-close');
   const read = document.querySelector('.read');
+  const sectionLabel = button?.querySelector('.reader-section');
   if (!aside || !button) return;
+  const openLabel = button.getAttribute('aria-label');
+  const closeLabel = close?.getAttribute('aria-label');
   const compact = matchMedia('(max-width: 1199px)');
   const grouped = matchMedia('(max-width: 1199px), (hover: none) and (pointer: coarse)');
   const backdrop = document.createElement('div');
@@ -62,10 +65,11 @@
     aside.classList.toggle('is-open', value);
     read?.classList.toggle('is-toc-open', value);
     button.setAttribute('aria-expanded', String(value));
+    button.setAttribute('aria-label', value && closeLabel ? closeLabel : openLabel);
     aside.setAttribute('aria-hidden', String(!value));
     syncMode();
     schedule();
-    if (value && focusPanel) (compact.matches ? (close || aside) : (aside.querySelector('.toc a') || aside)).focus({ preventScroll: true });
+    if (value && focusPanel) (compact.matches ? (close || aside) : (active?.link || aside.querySelector('.toc a') || aside)).focus({ preventScroll: true });
     else if (restoreFocus) button.focus({ preventScroll: true });
   }
   function setManualOpen(value, restoreFocus = true) {
@@ -123,7 +127,7 @@
   let active = null;
   let pending = false;
   function reveal(section) {
-    if (!open || !section) return;
+    if (!open || !section || aside.querySelector('.toc :focus-visible')) return;
     if (grouped.matches && !compact.matches) {
       const current = branches.find(branch => branch.list.contains(section.link));
       if (current && !current.expanded) { current.expanded = true; syncBranches(); }
@@ -164,8 +168,9 @@
     requestAnimationFrame(() => {
       pending = false;
       let current = sections[0] || null;
+      const sectionTop = compact.matches ? 134 : 116;
       for (const section of sections) {
-        if (section.heading.getBoundingClientRect().top <= 116) current = section;
+        if (section.heading.getBoundingClientRect().top <= sectionTop) current = section;
         else break;
       }
       if (current === active) { reveal(current); return; }
@@ -176,6 +181,7 @@
         else section.link.removeAttribute('aria-current');
       }
       active = current;
+      if (sectionLabel) sectionLabel.textContent = current?.link.textContent.trim() || '';
       reveal(current);
     });
   }

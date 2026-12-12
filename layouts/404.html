@@ -1,11 +1,16 @@
 {{ define "main" }}
+{{- $en := eq .Lang "en" -}}
 <div class="container">
   <article class="not-found">
-    <h1>404 · 这一页走丢了</h1>
-    <p>链接可能已经改变，也可能这篇文章还没写完。</p>
-    <a href="{{ .Site.Home.RelPermalink }}">返回首页</a>
-    <span aria-hidden="true"> · </span>
-    <a href="{{ "archives/" | relURL }}">翻翻归档</a>
+    {{ with resources.Get "img/artwork/destination.webp" }}
+      <img src="{{ .RelPermalink }}" width="{{ .Width }}" height="{{ .Height }}" alt="">
+    {{ end }}
+    <div>
+      <h1>{{ partial "page-title.html" . }}</h1>
+      <p>{{ if $en }}The link may have changed. Try the archives or search by title.{{ else }}链接可能已经改变。可以翻翻归档，或搜索文章标题。{{ end }}</p>
+      <a class="text-link" href="{{ .Site.Home.RelPermalink }}">{{ if $en }}Home{{ else }}返回首页{{ end }} {{ partial "journal-icon.html" "arrow" }}</a>
+      <a class="text-link" href="{{ "archives/" | relLangURL }}">{{ if $en }}Archives{{ else }}翻翻归档{{ end }} {{ partial "journal-icon.html" "arrow" }}</a>
+    </div>
   </article>
 </div>
 {{ end }}

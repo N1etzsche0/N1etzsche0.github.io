@@ -5,7 +5,7 @@
 {{- $authorID := printf "%s#author" $authorURL -}}
 {{- $websiteID := printf "%s#website" .Site.Home.Permalink -}}
 {{- $sameAs := slice -}}
-{{- range .Site.Menus.social -}}
+{{- range .Site.Menus.social | default (index hugo.Sites 0).Menus.social -}}
   {{- if hasPrefix .URL "http" -}}
     {{- $sameAs = $sameAs | append .URL -}}
   {{- end -}}

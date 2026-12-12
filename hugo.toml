@@ -58,6 +58,13 @@ disableHugoGeneratorInject = true
       [languages.en.menu.main.params]
         icon = "tag"
     [[languages.en.menu.main]]
+      identifier = "gallery"
+      name = "Gallery"
+      url = "/gallery/"
+      weight = 35
+      [languages.en.menu.main.params]
+        icon = "gallery"
+    [[languages.en.menu.main]]
       identifier = "links"
       name = "Links"
       url = "/links/"
@@ -147,6 +154,13 @@ disableHugoGeneratorInject = true
     [menu.main.params]
       icon = "tag"
   [[menu.main]]
+    identifier = "gallery"
+    name = "画廊"
+    url = "/gallery/"
+    weight = 35
+    [menu.main.params]
+      icon = "gallery"
+  [[menu.main]]
     identifier = "links"
     name = "友链"
     url = "/links/"
@@ -184,7 +198,7 @@ disableHugoGeneratorInject = true
     tabWidth = 4
 
 [imaging]
-  quality = 80
+  quality = 97
   resampleFilter = "CatmullRom"
   hint = "picture"
 

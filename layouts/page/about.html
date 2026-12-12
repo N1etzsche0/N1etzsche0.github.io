@@ -1,31 +1,24 @@
 {{ define "main" }}
 <div class="container about-page">
-  <aside class="about-profile" aria-label="作者介绍">
+  <aside class="about-profile" aria-label="{{ if eq .Lang "en" }}Author profile{{ else }}作者介绍{{ end }}">
     {{ $avatar := partialCached "github-avatar.html" . }}
     {{ with $avatar }}
-    <img class="about-profile__avatar" src="{{ $avatar.RelPermalink }}" alt="疏狂的 GitHub 头像" width="88" height="88" fetchpriority="high" decoding="async">
+    <img class="about-profile__avatar" src="{{ $avatar.RelPermalink }}" alt="" width="88" height="88" fetchpriority="high" decoding="async">
     {{ else with .Site.Params.avatar }}
-    <img class="about-profile__avatar" src="{{ . | relURL }}" alt="疏狂的头像" width="88" height="88">
+    <img class="about-profile__avatar" src="{{ . | relURL }}" alt="" width="88" height="88">
     {{ end }}
     <div class="about-profile__identity">
-      <h2>{{ .Site.Params.author.name | default .Site.Title }}</h2>
+      <p class="about-profile__name">{{ if eq .Lang "en" }}Shukuang{{ else }}{{ .Site.Params.author.name | default .Site.Title }}{{ end }}</p>
       <p>{{ .Site.Params.status }}</p>
     </div>
-    <div class="about-profile__links">
-      {{ range .Site.Menus.social }}
-      <a href="{{ .URL | relURL }}"{{ if or (hasPrefix .URL "https://") (hasPrefix .URL "http://") }} target="_blank" rel="noopener"{{ end }}>
-        {{ with .Params.icon }}{{ partial "icon.html" . }}{{ end }}<span>{{ .Name }}</span>
-      </a>
-      {{ end }}
-    </div>
+    <div class="about-profile__links">{{ partial "social-links.html" (dict "labels" true) }}</div>
   </aside>
   <article class="about-page__content">
     <header class="about-page__header">
-      <p class="section-label">{{ if eq .Language.Lang "en" }}Beyond the posts{{ else }}文字之外{{ end }}</p>
       <h1>{{ .Title }}</h1>
     </header>
     <div class="article-content">{{ .Content }}</div>
-    <a class="text-link about-page__more" href="{{ "archives/" | relLangURL }}">{{ if eq .Language.Lang "en" }}Explore the archive{{ else }}看看我的记录{{ end }} <span aria-hidden="true">↗</span></a>
+    <a class="text-link about-page__more" href="{{ "archives/" | relLangURL }}">{{ if eq .Language.Lang "en" }}Explore the archive{{ else }}看看我的记录{{ end }} {{ partial "journal-icon.html" "arrow" }}</a>
   </article>
 </div>
 {{ end }}

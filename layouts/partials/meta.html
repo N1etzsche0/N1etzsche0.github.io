@@ -32,7 +32,7 @@
 <link rel="canonical" href="{{ .Permalink }}">
 {{ with .OutputFormats.Get "RSS" }}<link rel="alternate" type="application/rss+xml" title="{{ $.Site.Title }}" href="{{ .Permalink }}">{{ end }}
 <meta property="og:site_name" content="{{ .Site.Title }}">
-<meta property="og:title" content="{{ if .IsHome }}{{ .Site.Title }}{{ else }}{{ .Title }} - {{ .Site.Title }}{{ end }}">
+<meta property="og:title" content="{{ partial "page-title.html" . }}{{ if not .IsHome }} - {{ .Site.Title }}{{ end }}">
 <meta property="og:description" content="{{ $description }}">
 <meta property="og:type" content="{{ if $isArticle }}article{{ else }}website{{ end }}">
 <meta property="og:url" content="{{ .Permalink }}">
@@ -44,7 +44,7 @@
 <meta property="og:image:height" content="630">
 {{- end }}
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="{{ if .IsHome }}{{ .Site.Title }}{{ else }}{{ .Title }} - {{ .Site.Title }}{{ end }}">
+<meta name="twitter:title" content="{{ partial "page-title.html" . }}{{ if not .IsHome }} - {{ .Site.Title }}{{ end }}">
 <meta name="twitter:description" content="{{ $description }}">
 {{- with $image }}
 <meta name="twitter:image" content="{{ . }}">

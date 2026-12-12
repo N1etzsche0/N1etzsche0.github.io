@@ -1,17 +1,27 @@
+{{- $showDesc := .showDesc -}}
+{{- with .page -}}
 <li class="post-list__item">
-  <a href="{{ .page.RelPermalink }}">
-    <h2 class="post-list__title">{{ .page.Title }}</h2>
-    <div class="post-list__meta">
-      {{- partial "pin-badge.html" .page -}}
-      <time class="post-list__date" datetime="{{ .page.Date.Format "2006-01-02" }}">{{ .page.Date.Format "Jan 02, 2006" }}</time>
-      {{ with .page.GetTerms "categories" }}
-      <div class="post-list__tags">
-        {{ range . }}<span class="post-list__tag">{{ .LinkTitle }}</span>{{ end }}
-      </div>
+  <a href="{{ .RelPermalink }}">
+    {{- with resources.Get (printf "img/artwork/%s.webp" .Slug) }}
+    <span class="post-list__cover">
+      {{- $small := resources.Get (printf "img/artwork/small/%s" (path.Base .Name)) | default . -}}
+      <img src="{{ $small.RelPermalink }}" srcset="{{ $small.RelPermalink }} 1x, {{ .RelPermalink }} 2x" alt="" width="{{ .Width }}" height="{{ .Height }}" loading="lazy" decoding="async">
+    </span>
+    {{- end }}
+    <div class="post-list__body">
+      <h2 class="post-list__title">{{ .Title }}</h2>
+      {{ if $showDesc }}
+        {{ with .Description }}<p class="post-list__desc">{{ . }}</p>{{ end }}
       {{ end }}
+      <div class="post-list__meta">
+        {{- partial "pin-badge.html" . -}}
+        <time datetime="{{ .Date.Format "2006-01-02" }}">{{ partial "journal-icon.html" "calendar" }}{{ .Date.Format (cond (eq .Language.Lang "en") "Jan 2, 2006" "2006-01-02") }}</time>
+        {{ range .GetTerms "categories" }}
+        <span class="post-list__category">{{ partial "journal-icon.html" "folder" }}{{ .LinkTitle }}</span>
+        {{ end }}
+        <span>{{ partial "journal-icon.html" "clock" }}{{ T "reading-time" .ReadingTime }}</span>
+      </div>
     </div>
-    {{ if .showDesc }}
-      {{ with .page.Description }}<p class="post-list__desc">{{ . }}</p>{{ end }}
-    {{ end }}
   </a>
 </li>
+{{- end -}}
